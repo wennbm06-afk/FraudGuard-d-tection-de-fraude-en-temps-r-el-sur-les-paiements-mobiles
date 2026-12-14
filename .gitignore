@@ -1,0 +1,10 @@
+data/raw/
+.env
+.venv/
+__pycache__/
+*.pyc
+spark-warehouse/
+mlruns/
+checkpoints/
+metastore_db/
+derby.log
