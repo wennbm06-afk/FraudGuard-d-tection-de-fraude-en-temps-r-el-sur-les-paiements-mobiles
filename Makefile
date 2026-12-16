@@ -1,0 +1,54 @@
+# FraudGuard : commandes usuelles (à lancer depuis WSL2 / Linux / macOS)
+PYTHON ?= python3.11
+VENV   := .venv
+BIN    := $(VENV)/bin
+COMPOSE := docker compose --env-file .env
+
+.PHONY: help setup env up-core up-ml up-orch up-viz up-gov down ps test lint format clean
+
+help: ## Affiche cette aide
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
+
+setup: env ## Crée le venv et installe fraudguard en mode éditable (+ dépendances de dev)
+	$(PYTHON) -m venv $(VENV)
+	$(BIN)/pip install --upgrade pip
+	$(BIN)/pip install -e ".[dev]"
+
+env: ## Crée .env à partir de .env.example s'il n'existe pas
+	@test -f .env || (cp .env.example .env && echo ".env créé : pensez à changer PII_SALT")
+
+up-core: env ## Kafka, Kafka Connect/Debezium, PostgreSQL, MinIO
+	$(COMPOSE) --profile core up -d
+
+up-ml: env ## Serveur MLflow
+	$(COMPOSE) --profile core --profile ml up -d
+
+up-orch: env ## Airflow (LocalExecutor)
+	$(COMPOSE) --profile core --profile orchestration up -d
+
+up-viz: env ## Superset, Prometheus, Grafana
+	$(COMPOSE) --profile core --profile viz up -d
+
+up-gov: env ## OpenMetadata (à lancer SEUL : arrêter les autres profils avant)
+	$(COMPOSE) --profile gov up -d
+
+down: ## Arrête tous les profils
+	$(COMPOSE) --profile core --profile ml --profile orchestration --profile viz --profile gov down
+
+ps: ## État des conteneurs
+	$(COMPOSE) ps
+
+test: ## Lance les tests pytest
+	$(BIN)/pytest
+
+lint: ## Vérifie le style avec ruff
+	$(BIN)/ruff check src tests dags
+	$(BIN)/ruff format --check src tests dags
+
+format: ## Formate le code avec ruff
+	$(BIN)/ruff check --fix src tests dags
+	$(BIN)/ruff format src tests dags
+
+clean: ## Supprime caches et artefacts locaux
+	rm -rf .pytest_cache .ruff_cache spark-warehouse metastore_db derby.log
+	find . -name __pycache__ -type d -prune -exec rm -rf {} +

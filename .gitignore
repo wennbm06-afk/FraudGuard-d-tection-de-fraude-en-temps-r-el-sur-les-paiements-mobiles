@@ -1,10 +1,35 @@
-data/raw/
+# Données brutes (PaySim, volumineux)
+data/raw/*
+!data/raw/.gitkeep
+
+# Secrets
 .env
+
+# Python
 .venv/
 __pycache__/
 *.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+
+# Spark / Delta / MLflow
 spark-warehouse/
-mlruns/
-checkpoints/
 metastore_db/
 derby.log
+mlruns/
+checkpoints/
+.ivy2/
+
+# Great Expectations (Data Docs générés)
+quality/gx/uncommitted/
+
+# Divers
+install.cmd
+.idea/
+.vscode/
+
+# Binaires Hadoop pour Windows (winutils)
+tools/

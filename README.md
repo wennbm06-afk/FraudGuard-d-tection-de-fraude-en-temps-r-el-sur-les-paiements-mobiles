@@ -1,1 +1,90 @@
-# FraudGuard-d-tection-de-fraude-en-temps-r-el-sur-les-paiements-mobiles
+# FraudGuard : détection de fraude en temps réel sur les paiements mobiles
+
+Prototype académique (EMSI, 5e année IA & Data, module Processus Décisionnel Big Data).
+Architecture **Lambda organisée en médaillon** (Bronze, Silver, Gold) : Kafka, Debezium, Spark 3.5, Delta Lake 3.2,
+MinIO, Great Expectations, MLflow, Airflow, Superset, Prometheus/Grafana, OpenMetadata.
+
+Sorties : un score de fraude par transaction (en moins de 5 s), des alertes temps réel, un cube analytique et un tableau de bord.
+
+> Contexte détaillé et règles de conception : [CLAUDE.md](CLAUDE.md). Plan de construction : [PROMPTS.md](PROMPTS.md).
+
+## Prérequis
+- Docker Desktop avec au moins 10 Go de RAM (Settings → Resources, ou `memory=10GB` dans `%USERPROFILE%\.wslconfig`)
+- Python **3.11** et Java **17** (Spark 3.5 ne supporte pas Java 21+)
+- Jeu de données PaySim (Kaggle, « Synthetic Financial Datasets For Fraud Detection ») déposé dans
+  `data/raw/PS_20174392719_1491204439457_log.csv`
+
+### Windows (natif, PowerShell)
+```powershell
+winget install --source winget Python.Python.3.11 EclipseAdoptium.Temurin.17.JDK
+```
+Spark sous Windows a aussi besoin de `winutils.exe` et `hadoop.dll` (Hadoop 3.3.x) dans `tools\hadoop\bin\`
+(dossier gitignoré) :
+```powershell
+New-Item -ItemType Directory -Force tools\hadoop\bin
+foreach ($f in 'winutils.exe','hadoop.dll') {
+  curl.exe -sSfL -o "tools\hadoop\bin\$f" "https://raw.githubusercontent.com/cdarlint/winutils/master/hadoop-3.3.6/bin/$f"
+}
+```
+Sans droits administrateur (UAC refusé), extraire le JDK dans le projet :
+```powershell
+msiexec /a OpenJDK17U-jdk_x64_windows_hotspot_*.msi /qn TARGETDIR="%CD%\tools\jdk-extract"
+# puis déplacer ...\PFiles64\Eclipse Adoptium\jdk-17* vers tools\jdk-17
+```
+Derrière un antivirus ou un proxy qui inspecte le HTTPS, `tasks.ps1` fait utiliser à pip (`truststore`) et à Java
+(`Windows-ROOT`) le magasin de certificats Windows.
+
+`tasks.ps1` remplace le Makefile et positionne lui-même `JAVA_HOME` (JDK 17, `tools\jdk-17` en priorité), `HADOOP_HOME` et `PYSPARK_PYTHON`.
+
+### Linux / macOS / WSL2
+Python 3.11, Java 17 (`JAVA_HOME` défini) et `make` ; sous Ubuntu : `bash scripts/setup_wsl.sh`.
+
+## Démarrage rapide
+| Windows (PowerShell) | Linux / WSL2 | Effet |
+|---|---|---|
+| `.\tasks.ps1 setup` | `make setup` | crée `.venv`, installe `fraudguard[dev]`, crée `.env` |
+| `.\tasks.ps1 test` | `make test` | tests pytest (SparkSession locale + Delta) |
+| `.\tasks.ps1 lint` | `make lint` | ruff |
+| `.\tasks.ps1 up-core` | `make up-core` | infrastructure de base (à partir de l'étape 1) |
+
+Après `setup`, remplacer `PII_SALT` dans `.env` par une valeur aléatoire :
+`python -c "import secrets; print(secrets.token_hex(32))"`.
+
+Le premier lancement de Spark télécharge les jars Delta (et, hors tests, Kafka et S3A) dans `~/.ivy2`.
+
+## Arborescence
+```
+docker-compose.yml   .env.example   Makefile   pyproject.toml
+docker/              configs des services (postgres, connect, prometheus, grafana, airflow)
+src/fraudguard/
+  common/            config, spark_session, schemas, rules, features, pii (logique partagée batch/speed)
+  ingestion/         générateur clients, producteur Kafka, Debezium, Bronze
+  silver/ gold/ ml/ speed/
+quality/             suites Great Expectations
+dags/                DAG Airflow
+notebooks/           exploration (pas de logique métier)
+tests/               pytest
+docs/                architecture, dictionnaire de données, fiche TP, registre RGPD
+data/raw/            PaySim (gitignoré)
+```
+
+## Avancement
+| Étape | Contenu | État |
+|---|---|---|
+| 0 | Initialisation du dépôt, config, SparkSession Delta | ✅ |
+| 1 | Infrastructure Docker Compose | à faire |
+| 2 | Clients Faker + CDC Debezium | à faire |
+| 3 | Producteur Kafka | à faire |
+| 4 | Bronze | à faire |
+| 5 | Silver + Great Expectations | à faire |
+| 6 | Features + cube Gold | à faire |
+| 7 | ML + MLflow | à faire |
+| 8 | Speed + réconciliation | à faire |
+| 9 | Airflow | à faire |
+| 10 | Dashboards et supervision | à faire |
+| 11 | Gouvernance et RGPD | à faire |
+| 12 | Livrables | à faire |
+
+## Configuration
+Toute la configuration passe par des variables d'environnement (voir [.env.example](.env.example)),
+lues par `src/fraudguard/common/config.py`. Aucun secret dans le code : le sel de pseudonymisation vient de `PII_SALT`.
