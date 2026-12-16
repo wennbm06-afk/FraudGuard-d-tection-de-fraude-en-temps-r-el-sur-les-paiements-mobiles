@@ -4,7 +4,7 @@ VENV   := .venv
 BIN    := $(VENV)/bin
 COMPOSE := docker compose --env-file .env
 
-.PHONY: help setup env up-core up-ml up-orch up-viz up-gov down ps test lint format clean
+.PHONY: help setup env up-core up-ui check up-ml up-orch up-viz up-gov down ps test lint format clean
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -20,6 +20,12 @@ env: ## Crée .env à partir de .env.example s'il n'existe pas
 up-core: env ## Kafka, Kafka Connect/Debezium, PostgreSQL, MinIO
 	$(COMPOSE) --profile core up -d
 
+up-ui: env ## Kafka UI (optionnel, port 8085)
+	$(COMPOSE) --profile core --profile ui up -d
+
+check: ## Vérifie les services lancés (santé, tests fonctionnels, mémoire)
+	bash scripts/check_infra.sh
+
 up-ml: env ## Serveur MLflow
 	$(COMPOSE) --profile core --profile ml up -d
 
@@ -33,7 +39,7 @@ up-gov: env ## OpenMetadata (à lancer SEUL : arrêter les autres profils avant)
 	$(COMPOSE) --profile gov up -d
 
 down: ## Arrête tous les profils
-	$(COMPOSE) --profile core --profile ml --profile orchestration --profile viz --profile gov down
+	$(COMPOSE) --profile core --profile ui --profile ml --profile orchestration --profile viz --profile gov down
 
 ps: ## État des conteneurs
 	$(COMPOSE) ps

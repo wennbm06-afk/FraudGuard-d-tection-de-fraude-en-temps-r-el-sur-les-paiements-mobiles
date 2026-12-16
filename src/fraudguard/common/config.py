@@ -77,19 +77,19 @@ def get_pii_salt() -> str:
 def get_settings() -> Settings:
     """Construit les paramètres depuis l'environnement (mis en cache)."""
     return Settings(
-        minio_endpoint=_env("MINIO_ENDPOINT", "http://localhost:9000"),
+        minio_endpoint=_env("MINIO_ENDPOINT", "http://127.0.0.1:9000"),
         minio_access_key=_env("MINIO_ROOT_USER", "minioadmin"),
         minio_secret_key=_env("MINIO_ROOT_PASSWORD", "minioadmin"),
         lakehouse_root=_env("LAKEHOUSE_ROOT", "s3a://lakehouse"),
-        kafka_bootstrap=_env("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"),
+        kafka_bootstrap=_env("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"),
         topic_transactions=_env("KAFKA_TOPIC_TRANSACTIONS", "transactions"),
         topic_alerts=_env("KAFKA_TOPIC_ALERTS", "fraud_alerts"),
-        pg_host=_env("POSTGRES_HOST", "localhost"),
+        pg_host=_env("POSTGRES_HOST", "127.0.0.1"),
         pg_port=int(_env("POSTGRES_PORT", "5432")),
         pg_user=_env("POSTGRES_USER", "fraudguard"),
         pg_password=_env("POSTGRES_PASSWORD", "fraudguard"),
         pg_bank_db=_env("POSTGRES_BANK_DB", "bank"),
-        mlflow_tracking_uri=_env("MLFLOW_TRACKING_URI", "http://localhost:5000"),
+        mlflow_tracking_uri=_env("MLFLOW_TRACKING_URI", "http://127.0.0.1:5000"),
         spark_driver_memory=_env("SPARK_DRIVER_MEMORY", "4g"),
         spark_shuffle_partitions=int(_env("SPARK_SHUFFLE_PARTITIONS", "8")),
     )

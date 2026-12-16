@@ -8,7 +8,7 @@
 #>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('help', 'setup', 'env', 'up-core', 'up-ml', 'up-orch', 'up-viz', 'up-gov',
+    [ValidateSet('help', 'setup', 'env', 'up-core', 'up-ui', 'check', 'up-ml', 'up-orch', 'up-viz', 'up-gov',
                  'down', 'ps', 'test', 'lint', 'format', 'clean')]
     [string]$Task = 'help'
 )
@@ -20,7 +20,7 @@ $Venv = Join-Path $PSScriptRoot '.venv'
 $Bin = Join-Path $Venv 'Scripts'
 $Py = Join-Path $Bin 'python.exe'
 $Compose = @('compose', '--env-file', '.env')
-$AllProfiles = @('--profile', 'core', '--profile', 'ml', '--profile', 'orchestration',
+$AllProfiles = @('--profile', 'core', '--profile', 'ui', '--profile', 'ml', '--profile', 'orchestration',
                  '--profile', 'viz', '--profile', 'gov')
 
 function Initialize-JavaHome {
@@ -69,7 +69,7 @@ function New-EnvFile {
 switch ($Task) {
     'help' {
         Get-Help $PSCommandPath -Examples
-        Write-Host 'Tâches : setup env up-core up-ml up-orch up-viz up-gov down ps test lint format clean'
+        Write-Host 'Tâches : setup env up-core up-ui check up-ml up-orch up-viz up-gov down ps test lint format clean'
     }
     'setup' {
         New-EnvFile
@@ -81,6 +81,12 @@ switch ($Task) {
     }
     'env' { New-EnvFile }
     'up-core' { New-EnvFile; Invoke-Native 'docker' ($Compose + @('--profile', 'core', 'up', '-d')) }
+    'up-ui' { New-EnvFile; Invoke-Native 'docker' ($Compose + @('--profile', 'core', '--profile', 'ui', 'up', '-d')) }
+    'check' {
+        # Git Bash (et non le bash de WSL) pour exécuter le script de vérification
+        $gitBash = Join-Path (Split-Path (Split-Path (Get-Command git).Source)) 'bin\bash.exe'
+        Invoke-Native $gitBash @('scripts/check_infra.sh')
+    }
     'up-ml' { New-EnvFile; Invoke-Native 'docker' ($Compose + @('--profile', 'core', '--profile', 'ml', 'up', '-d')) }
     'up-orch' { New-EnvFile; Invoke-Native 'docker' ($Compose + @('--profile', 'core', '--profile', 'orchestration', 'up', '-d')) }
     'up-viz' { New-EnvFile; Invoke-Native 'docker' ($Compose + @('--profile', 'core', '--profile', 'viz', 'up', '-d')) }
