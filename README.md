@@ -88,6 +88,15 @@ Colonnes et marquage PII : [docs/data_dictionary.md](docs/data_dictionary.md).
 Le débit mesuré est affiché toutes les 10 s et exposé sur http://127.0.0.1:8000/metrics. Les messages sont
 lisibles dans Kafka UI (`.\tasks.ps1 up-ui`, http://127.0.0.1:8085, topic `transactions`).
 
+## Couche Bronze (étape 4)
+```powershell
+.\.venv\Scripts\python -m fraudguard.ingestion.bronze_batch                  # PaySim -> bronze/paysim_raw
+.\.venv\Scripts\python -m fraudguard.ingestion.bronze_stream --timeout 120   # transactions -> bronze/transactions_raw
+.\.venv\Scripts\python -m fraudguard.ingestion.bronze_cdc --available-now    # Debezium -> bronze/cdc_*
+```
+Tables, garanties (checkpoint + puits Delta idempotent) et résultats : [docs/lakehouse.md](docs/lakehouse.md).
+Console MinIO : http://127.0.0.1:9001 (bucket `lakehouse`).
+
 ## Arborescence
 ```
 docker-compose.yml   .env.example   Makefile   pyproject.toml
@@ -111,7 +120,7 @@ data/raw/            PaySim (gitignoré)
 | 1 | Infrastructure Docker Compose | ✅ (profil core validé) |
 | 2 | Clients Faker + CDC Debezium | ✅ |
 | 3 | Producteur Kafka | ✅ sur échantillon synthétique (à rejouer sur PaySim) |
-| 4 | Bronze | à faire |
+| 4 | Bronze | ✅ sur échantillon (comptage PaySim 6 362 620 à faire) |
 | 5 | Silver + Great Expectations | à faire |
 | 6 | Features + cube Gold | à faire |
 | 7 | ML + MLflow | à faire |

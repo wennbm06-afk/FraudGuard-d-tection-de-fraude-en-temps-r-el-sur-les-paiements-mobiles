@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import logging
+import os
+import sys
+from pathlib import Path
 
 import pyspark
 from delta import configure_spark_with_delta_pip
@@ -16,6 +19,30 @@ logger = logging.getLogger(__name__)
 SCALA_BINARY = "2.12"
 HADOOP_AWS_VERSION = "3.3.4"
 AWS_SDK_BUNDLE_VERSION = "1.12.262"
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _prepare_windows_env() -> None:
+    """Sous Windows : JDK 17 et winutils locaux (tools/), si l'environnement ne les fournit pas.
+
+    Permet de lancer directement `python -m fraudguard...` sans passer par tasks.ps1.
+    """
+    if os.name != "nt":
+        return
+    tools = PROJECT_ROOT / "tools"
+    java_home = os.environ.get("JAVA_HOME", "")
+    if "17" not in Path(java_home).name and (tools / "jdk-17" / "bin" / "java.exe").exists():
+        os.environ["JAVA_HOME"] = str(tools / "jdk-17")
+        os.environ["PATH"] = f"{tools / 'jdk-17' / 'bin'}{os.pathsep}{os.environ['PATH']}"
+    hadoop = tools / "hadoop"
+    if not os.environ.get("HADOOP_HOME") and (hadoop / "bin" / "winutils.exe").exists():
+        os.environ["HADOOP_HOME"] = str(hadoop)
+        os.environ["PATH"] = f"{hadoop / 'bin'}{os.pathsep}{os.environ['PATH']}"
+    # Magasin de certificats Windows pour le téléchargement des jars (proxy/antivirus HTTPS)
+    os.environ.setdefault("JDK_JAVA_OPTIONS", "-Djavax.net.ssl.trustStoreType=Windows-ROOT")
+    os.environ.setdefault("PYSPARK_PYTHON", sys.executable)
+    os.environ.setdefault("PYSPARK_DRIVER_PYTHON", sys.executable)
 
 
 def _extra_packages(with_kafka: bool, with_s3: bool) -> list[str]:
@@ -64,6 +91,7 @@ def get_spark(
     `with_kafka` / `with_s3` évitent de télécharger des jars inutiles (tests unitaires).
     """
     settings = settings or get_settings()
+    _prepare_windows_env()
     builder = (
         SparkSession.builder.appName(app_name)
         .master(master)
@@ -76,7 +104,15 @@ def get_spark(
         )
         .config("spark.sql.session.timeZone", "UTC")
         .config("spark.ui.showConsoleProgress", "false")
+        # Mode local : driver lié à 127.0.0.1 (évite la résolution du nom d'hôte sous Windows)
+        .config("spark.driver.host", "127.0.0.1")
+        .config("spark.driver.bindAddress", "127.0.0.1")
     )
+    log4j = PROJECT_ROOT / "conf" / "log4j2.properties"
+    if log4j.exists():
+        builder = builder.config(
+            "spark.driver.extraJavaOptions", f"-Dlog4j.configurationFile={log4j.as_uri()}"
+        )
     if with_s3:
         builder = _configure_s3a(builder, settings)
 

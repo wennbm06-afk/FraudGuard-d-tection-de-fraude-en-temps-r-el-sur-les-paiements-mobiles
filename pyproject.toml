@@ -50,3 +50,5 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W", "B", "UP", "N"]
+# `from pyspark.sql import functions as F` : convention PySpark
+ignore = ["N812"]
