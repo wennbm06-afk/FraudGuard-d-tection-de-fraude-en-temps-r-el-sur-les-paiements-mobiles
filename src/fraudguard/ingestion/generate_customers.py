@@ -22,6 +22,7 @@ from faker import Faker
 from fraudguard.common import ids
 from fraudguard.common.config import get_settings
 from fraudguard.common.logging_utils import setup_logging
+from fraudguard.common.reference import REGION_WEIGHTS, REGIONS
 
 logger = logging.getLogger(__name__)
 
@@ -29,24 +30,6 @@ DEFAULT_SEED = 42
 DEFAULT_CUSTOMERS = 100_000
 DEFAULT_MERCHANTS = 5_000
 DEFAULT_PAYSIM_CSV = Path("data/raw/PS_20174392719_1491204439457_log.csv")
-
-# Les 12 régions administratives du Maroc (cadre loi 09-08 / CNDP).
-REGIONS = [
-    "Tanger-Tétouan-Al Hoceïma",
-    "L'Oriental",
-    "Fès-Meknès",
-    "Rabat-Salé-Kénitra",
-    "Béni Mellal-Khénifra",
-    "Casablanca-Settat",
-    "Marrakech-Safi",
-    "Drâa-Tafilalet",
-    "Souss-Massa",
-    "Guelmim-Oued Noun",
-    "Laâyoune-Sakia El Hamra",
-    "Dakhla-Oued Ed-Dahab",
-]
-# Poids approximatifs (population) : Casablanca-Settat et Rabat-Salé-Kénitra dominent.
-REGION_WEIGHTS = [10, 7, 12, 14, 7, 20, 13, 5, 8, 1.5, 1.5, 1]
 
 SEGMENTS = {  # segment -> (poids, plafond journalier min, max) en MAD
     "etudiant": (15, 1_000, 5_000),

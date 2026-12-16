@@ -87,4 +87,50 @@ pseudonymisation a lieu en Silver.
 *À compléter à l'étape 4.*
 
 ## Source 2 : topic `transactions` (flux temps réel)
-*À compléter à l'étape 3.*
+Producteur : `python -m fraudguard.ingestion.producer`. Il rejoue les lignes PaySim dont `step >=
+PAYSIM_STREAM_FROM_STEP` (601 par défaut, soit les 6 derniers jours). Les steps 1 à 600 forment l'historique
+batch, ce qui évite de mélanger les deux couches. Topic à 3 partitions (création idempotente), clé = `account_id`
+(toutes les transactions d'un compte vont dans la même partition, donc l'ordre par compte est conservé),
+JSON UTF-8, `acks=all` et producteur idempotent.
+
+Schéma : `fraudguard.common.schemas.TRANSACTION_SCHEMA` (Spark) et
+[`docs/schemas/transaction.schema.json`](schemas/transaction.schema.json) (JSON Schema) ; un test vérifie
+qu'ils restent alignés.
+
+| Champ | Type | Origine | Description |
+|---|---|---|---|
+| `transaction_id` | string (UUID v4) | enrichi | Identifiant unique, clé de déduplication en Silver |
+| `event_ts` | string ISO-8601 UTC | enrichi | Horodatage **réel** d'émission (base de la latence de bout en bout) |
+| `step` | int | PaySim `step` | Heure de simulation d'origine |
+| `type` | string | PaySim `type` | CASH_IN, CASH_OUT, DEBIT, PAYMENT, TRANSFER |
+| `amount` | double | PaySim `amount` | Montant |
+| `name_orig` | string | PaySim `nameOrig` | Émetteur PaySim (identifiant synthétique) |
+| `account_id` | string | enrichi | Compte `bank` : `fraudguard.common.ids.paysim_account_id(nameOrig)` ; identifiant interne, pseudonymisé en Silver |
+| `old_balance_orig`, `new_balance_orig` | double | PaySim | Soldes émetteur avant/après (**fuite de données**, voir étape 7) |
+| `name_dest` | string | PaySim `nameDest` | Bénéficiaire (`C...` client, `M...` marchand) |
+| `old_balance_dest`, `new_balance_dest` | double | PaySim | Soldes bénéficiaire avant/après |
+| `is_fraud` | int 0/1 | PaySim `isFraud` | **Label** : sert uniquement à l'évaluation (faux positifs, KPI), jamais de feature |
+| `is_flagged_fraud` | int 0/1 | PaySim `isFlaggedFraud` | Règle d'origine de PaySim (transfert > 200 000) |
+| `channel` | string | enrichi (simulé) | `app` 60 %, `ussd` 20 %, `web` 10 %, `agent` 10 % |
+| `location` | string | enrichi (simulé) | Région du Maroc (mêmes poids que les clients) |
+
+Anomalies injectables (`--inject-anomalies 0.02`, soit 2 % des messages, réparties uniformément) pour tester la
+qualité en Silver :
+
+| Anomalie | Effet | Règle Silver attendue |
+|---|---|---|
+| `duplicate` | même message (même `transaction_id`) envoyé deux fois | déduplication |
+| `negative_amount` | `amount < 0` | quarantaine |
+| `unknown_type` | `type = "UNKNOWN"` | quarantaine |
+| `missing_id` | `transaction_id = null` | quarantaine |
+| `bad_timestamp` | `event_ts = "not-a-timestamp"` | quarantaine |
+
+Métriques Prometheus (`http://127.0.0.1:8000/metrics`, scrapées via `host.docker.internal:8000`) :
+`fraudguard_producer_messages_total{topic}` (messages acquittés), `fraudguard_producer_errors_total{topic}`,
+`fraudguard_producer_anomalies_total{kind}`, `fraudguard_producer_target_rate` et
+`fraudguard_producer_actual_rate` (débit sur une fenêtre de 10 s).
+
+### Échantillon synthétique (tests uniquement)
+`python -m fraudguard.ingestion.paysim_sample --rows 300000` écrit `data/raw/paysim_sample.csv` au format
+PaySim. Ses distributions sont grossières : il sert à tester la chaîne quand le vrai CSV est absent, jamais
+à entraîner ou évaluer un modèle.

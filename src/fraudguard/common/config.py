@@ -48,6 +48,13 @@ class Settings:
     # MLflow
     mlflow_tracking_uri: str
 
+    # Données PaySim
+    paysim_csv: str
+    paysim_stream_from_step: int
+
+    # Métriques Prometheus du producteur
+    producer_metrics_port: int
+
     # Spark
     spark_driver_memory: str
     spark_shuffle_partitions: int
@@ -92,6 +99,9 @@ def get_settings() -> Settings:
         pg_password=_env("POSTGRES_PASSWORD", "fraudguard"),
         pg_bank_db=_env("POSTGRES_BANK_DB", "bank"),
         mlflow_tracking_uri=_env("MLFLOW_TRACKING_URI", "http://127.0.0.1:5000"),
+        paysim_csv=_env("PAYSIM_CSV", "data/raw/PS_20174392719_1491204439457_log.csv"),
+        paysim_stream_from_step=int(_env("PAYSIM_STREAM_FROM_STEP", "601")),
+        producer_metrics_port=int(_env("PRODUCER_METRICS_PORT", "8000")),
         spark_driver_memory=_env("SPARK_DRIVER_MEMORY", "4g"),
         spark_shuffle_partitions=int(_env("SPARK_SHUFFLE_PARTITIONS", "8")),
     )

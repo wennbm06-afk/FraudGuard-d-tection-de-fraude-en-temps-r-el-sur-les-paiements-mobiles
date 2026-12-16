@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fraudguard.local/schemas/transaction.schema.json",
+  "title": "Message du topic Kafka transactions",
+  "description": "Transaction de paiement mobile rejouée depuis PaySim et enrichie. Clé Kafka = account_id. Miroir de fraudguard.common.schemas.TRANSACTION_SCHEMA.",
+  "type": "object",
+  "properties": {
+    "transaction_id": {"type": "string", "format": "uuid", "description": "Identifiant unique (UUID v4), clé de déduplication"},
+    "event_ts": {"type": "string", "format": "date-time", "description": "Horodatage réel d'émission, ISO-8601 UTC (ms)"},
+    "step": {"type": "integer", "minimum": 1, "maximum": 744, "description": "Heure de simulation PaySim d'origine"},
+    "type": {"type": "string", "enum": ["CASH_IN", "CASH_OUT", "DEBIT", "PAYMENT", "TRANSFER"]},
+    "amount": {"type": "number", "minimum": 0, "description": "Montant de la transaction"},
+    "name_orig": {"type": "string", "description": "Client émetteur PaySim (nameOrig)"},
+    "account_id": {"type": "string", "pattern": "^ACC-[0-9]{7}$", "description": "Compte de la base bank (correspondance déterministe)"},
+    "old_balance_orig": {"type": "number", "description": "Solde émetteur avant (fuite de données, voir docs)"},
+    "new_balance_orig": {"type": "number", "description": "Solde émetteur après (fuite de données, voir docs)"},
+    "name_dest": {"type": "string", "description": "Bénéficiaire PaySim (C... client, M... marchand)"},
+    "old_balance_dest": {"type": "number", "description": "Solde bénéficiaire avant"},
+    "new_balance_dest": {"type": "number", "description": "Solde bénéficiaire après"},
+    "is_fraud": {"type": "integer", "enum": [0, 1], "description": "Label PaySim : évaluation uniquement, jamais une feature"},
+    "is_flagged_fraud": {"type": "integer", "enum": [0, 1], "description": "Règle métier PaySim d'origine (transfert > 200 000)"},
+    "channel": {"type": "string", "enum": ["app", "ussd", "web", "agent"], "description": "Canal simulé"},
+    "location": {"type": "string", "description": "Région du Maroc où la transaction est initiée (simulée)"}
+  },
+  "required": ["transaction_id", "event_ts", "type", "amount", "account_id"],
+  "additionalProperties": false
+}

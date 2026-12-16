@@ -77,6 +77,17 @@ docker compose --env-file .env exec kafka /opt/kafka/bin/kafka-console-consumer.
 ```
 Colonnes et marquage PII : [docs/data_dictionary.md](docs/data_dictionary.md).
 
+## Producteur temps réel (étape 3)
+```powershell
+.\.venv\Scripts\python -m fraudguard.ingestion.producer --rate 500 --duration 60           # PaySim, steps >= 601
+.\.venv\Scripts\python -m fraudguard.ingestion.producer --rate 200 --inject-anomalies 0.02 --loop
+# Sans le CSV PaySim : échantillon synthétique (tests uniquement)
+.\.venv\Scripts\python -m fraudguard.ingestion.paysim_sample --rows 300000
+.\.venv\Scripts\python -m fraudguard.ingestion.producer --csv data/raw/paysim_sample.csv --rate 500 --duration 60
+```
+Le débit mesuré est affiché toutes les 10 s et exposé sur http://127.0.0.1:8000/metrics. Les messages sont
+lisibles dans Kafka UI (`.\tasks.ps1 up-ui`, http://127.0.0.1:8085, topic `transactions`).
+
 ## Arborescence
 ```
 docker-compose.yml   .env.example   Makefile   pyproject.toml
@@ -99,7 +110,7 @@ data/raw/            PaySim (gitignoré)
 | 0 | Initialisation du dépôt, config, SparkSession Delta | ✅ |
 | 1 | Infrastructure Docker Compose | ✅ (profil core validé) |
 | 2 | Clients Faker + CDC Debezium | ✅ |
-| 3 | Producteur Kafka | à faire |
+| 3 | Producteur Kafka | ✅ sur échantillon synthétique (à rejouer sur PaySim) |
 | 4 | Bronze | à faire |
 | 5 | Silver + Great Expectations | à faire |
 | 6 | Features + cube Gold | à faire |
