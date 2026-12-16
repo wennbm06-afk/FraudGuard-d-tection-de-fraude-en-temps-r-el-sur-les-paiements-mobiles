@@ -65,6 +65,18 @@ Le premier lancement de Spark télécharge les jars Delta (et, hors tests, Kafka
 
 Détails (choix, budget mémoire, image MinIO) : [docs/infrastructure.md](docs/infrastructure.md).
 
+## Base bank et CDC (étape 2)
+```powershell
+.\.venv\Scripts\python -m fraudguard.ingestion.generate_customers          # 100 000 clients (idempotent)
+.\.venv\Scripts\python -m fraudguard.ingestion.register_debezium           # connecteur Debezium
+.\.venv\Scripts\python -m fraudguard.ingestion.generate_customers --updates --count 10 --interval 1
+# Vérifier qu'une mise à jour arrive dans Kafka comme événement op='u' :
+docker compose --env-file .env exec kafka /opt/kafka/bin/kafka-console-consumer.sh `
+  --bootstrap-server localhost:29092 --topic bank.public.accounts --from-beginning --timeout-ms 20000 `
+  | Select-String '"op":"u"'
+```
+Colonnes et marquage PII : [docs/data_dictionary.md](docs/data_dictionary.md).
+
 ## Arborescence
 ```
 docker-compose.yml   .env.example   Makefile   pyproject.toml
@@ -86,7 +98,7 @@ data/raw/            PaySim (gitignoré)
 |---|---|---|
 | 0 | Initialisation du dépôt, config, SparkSession Delta | ✅ |
 | 1 | Infrastructure Docker Compose | ✅ (profil core validé) |
-| 2 | Clients Faker + CDC Debezium | à faire |
+| 2 | Clients Faker + CDC Debezium | ✅ |
 | 3 | Producteur Kafka | à faire |
 | 4 | Bronze | à faire |
 | 5 | Silver + Great Expectations | à faire |

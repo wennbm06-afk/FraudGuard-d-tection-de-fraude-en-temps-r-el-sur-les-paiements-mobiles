@@ -86,6 +86,12 @@ services:
       KEY_CONVERTER: org.apache.kafka.connect.json.JsonConverter
       VALUE_CONVERTER: org.apache.kafka.connect.json.JsonConverter
       HEAP_OPTS: -Xms256m -Xmx512m
+      # Fournisseur de config par variables d'environnement : le connecteur référence
+      # ${env:POSTGRES_PASSWORD} au lieu de contenir le mot de passe (aucun secret dans le JSON).
+      CONNECT_CONFIG_PROVIDERS: env
+      CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - ./docker/connect:/opt/fraudguard/connect:ro
     healthcheck:

@@ -36,6 +36,7 @@ class Settings:
     kafka_bootstrap: str
     topic_transactions: str
     topic_alerts: str
+    connect_url: str
 
     # PostgreSQL (base bank pour le CDC)
     pg_host: str
@@ -84,6 +85,7 @@ def get_settings() -> Settings:
         kafka_bootstrap=_env("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"),
         topic_transactions=_env("KAFKA_TOPIC_TRANSACTIONS", "transactions"),
         topic_alerts=_env("KAFKA_TOPIC_ALERTS", "fraud_alerts"),
+        connect_url=_env("KAFKA_CONNECT_URL", "http://127.0.0.1:8083"),
         pg_host=_env("POSTGRES_HOST", "127.0.0.1"),
         pg_port=int(_env("POSTGRES_PORT", "5432")),
         pg_user=_env("POSTGRES_USER", "fraudguard"),
