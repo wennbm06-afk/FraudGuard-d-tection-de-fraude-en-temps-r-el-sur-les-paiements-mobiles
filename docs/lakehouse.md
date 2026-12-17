@@ -53,3 +53,43 @@ de 2 s. Spark enchaîne alors les micro-batchs sans pause, et le débit suit le 
 Limite connue : au démarrage des jobs de streaming Kafka sous Windows, Spark journalise une fois
 `NullPointerException ... BlockManagerId.executorId()` (heartbeat émis avant l'enregistrement de l'exécuteur
 local). Sans effet sur les données, comme le montrent les comptes ci-dessus.
+
+## Silver : données nettoyées, typées, dédupliquées, pseudonymisées
+Code : `src/fraudguard/silver/` ; règles dans `src/fraudguard/common/rules.py` et `common/pii.py`
+(fonctions pures, partagées avec la couche speed).
+
+| Table | Contenu | Écriture |
+|---|---|---|
+| `silver/transactions` | transactions valides (PaySim + Kafka), partition `event_date` | batch : overwrite ; stream : `MERGE` insert-only sur `transaction_id` |
+| `silver/quarantine` | lignes rejetées + `_reject_reason` | batch : overwrite ; stream : append |
+| `silver/customers`, `accounts`, `merchants` | état courant reconstruit depuis le CDC (`MERGE` ordonné par offset, suppression si `op='d'`) | `MERGE` |
+| `silver_restricted/id_map` | correspondance identifiant clair -> clé pseudonymisée (accès restreint, droit à l'effacement) | `MERGE` |
+
+Règles de rejet (`rejection_rules()`) : `missing_transaction_id`, `invalid_event_ts`, `invalid_type`,
+`invalid_amount` (<= 0 ou > 1e8), `missing_account`, `invalid_label`. Déduplication : première occurrence par
+`transaction_id` (ordre `event_ts`). Pseudonymisation : `sha2(PII_SALT || identifiant, 256)` pour
+`account_id`, `nameOrig`, `nameDest`, `customer_id`. Les colonnes nom, prénom, e-mail, téléphone et CIN ne
+franchissent pas la couche Bronze.
+
+```powershell
+.\.venv\Scripts\python -m fraudguard.silver.cdc                    # CDC -> silver.customers/accounts/merchants
+.\.venv\Scripts\python -m fraudguard.silver.transactions --mode batch
+.\.venv\Scripts\python -m fraudguard.silver.transactions --mode stream --timeout 120
+.\.venv\Scripts\python -m fraudguard.silver.quality                # Great Expectations (code retour 1 si échec critique)
+```
+
+### Great Expectations (1.3, contexte fichier `quality/gx`)
+- **Critiques** (échec = code retour 1, bloque le DAG) : non-nullité et unicité de `transaction_id`, `type` dans
+  l'ensemble PaySim, `amount` dans [0 ; 1e8], `account_key` = 64 caractères hexadécimaux, `is_fraud` dans {0,1},
+  `_source` connue ; clients : clé non nulle, unique, hexadécimale, région et segment connus, **aucune colonne PII**.
+- **Avertissements** (`mostly`) : `new_balance_orig >= 0` (99 %), `old >= new` pour TRANSFER/CASH_OUT (95 %),
+  `location` parmi les 12 régions.
+- Data Docs : `quality/gx/uncommitted/data_docs/local_site/index.html`.
+
+### Résultats de validation (17/12/2026, échantillon synthétique)
+| Contrôle | Résultat |
+|---|---|
+| `silver.customers` / `accounts` / `merchants` | 100 000 / 120 056 / 5 000 (les updates CDC sont fusionnés, pas empilés) |
+| `silver.transactions` | 331 944 lignes valides |
+| `silver.quarantine` | 1 222 lignes : `invalid_event_ts` 318, `invalid_type` 307, `invalid_amount` 301, `missing_transaction_id` 296 (anomalies injectées par le producteur) |
+| Great Expectations | 16/16 attentes transactions et 7/7 attentes clients respectées |

@@ -1,0 +1,22 @@
+{
+  "data": {
+    "asset": {
+      "id": "df6254d1-d8c9-45f1-b332-2728847939fb",
+      "name": "customers"
+    },
+    "batch_definition": {
+      "id": "27de1e2e-fe17-41cf-978c-d69d96eb9a79",
+      "name": "whole"
+    },
+    "datasource": {
+      "id": "7d248fcd-fdee-4a77-9ff4-9b5de3484754",
+      "name": "silver"
+    }
+  },
+  "id": "712d5ce0-112c-4f0f-a9a5-c687524c2216",
+  "name": "silver_customers",
+  "suite": {
+    "id": "fc8e673d-8542-431e-ae2f-36835e5b0d32",
+    "name": "silver_customers"
+  }
+}

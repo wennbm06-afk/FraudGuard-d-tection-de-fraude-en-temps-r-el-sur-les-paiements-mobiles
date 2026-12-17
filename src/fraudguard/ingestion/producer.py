@@ -26,6 +26,7 @@ from confluent_kafka.admin import AdminClient, NewTopic
 from prometheus_client import Counter, Gauge, start_http_server
 
 from fraudguard.common import ids
+from fraudguard.common.bank import count_accounts
 from fraudguard.common.config import Settings, get_settings
 from fraudguard.common.logging_utils import setup_logging
 from fraudguard.common.reference import CHANNEL_WEIGHTS, CHANNELS, REGION_WEIGHTS, REGIONS
@@ -104,14 +105,6 @@ def corrupt(msg: dict[str, Any], kind: str) -> dict[str, Any]:
     elif kind == "bad_timestamp":
         bad["event_ts"] = "not-a-timestamp"
     return bad
-
-
-def count_accounts(settings: Settings) -> int:
-    """Nombre de comptes de la base bank (pour la correspondance déterministe)."""
-    import psycopg
-
-    with psycopg.connect(settings.pg_bank_dsn) as conn:
-        return conn.execute("SELECT count(*) FROM accounts").fetchone()[0]
 
 
 # --------------------------------------------------------------------------- envoi

@@ -42,7 +42,7 @@ def test_extra_packages_versions() -> None:
 def test_delta_write_read(spark: SparkSession, tmp_path: Path) -> None:
     """La SparkSession écrit puis relit une table Delta, avec historique de versions."""
     assert spark.version.startswith("3.5.")
-    assert spark.conf.get("spark.sql.shuffle.partitions") == "8"
+    assert spark.conf.get("spark.sql.shuffle.partitions") == "1"  # réglage des tests
 
     path = str(tmp_path / "delta_smoke")
     df = spark.createDataFrame(

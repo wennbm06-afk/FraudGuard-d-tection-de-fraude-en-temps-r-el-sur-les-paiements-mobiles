@@ -1,0 +1,110 @@
+{
+  "expectations": [
+    {
+      "id": "906a402e-8f50-4dbd-ae12-78c917606782",
+      "kwargs": {
+        "column": "customer_key"
+      },
+      "meta": {
+        "critical": true
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "id": "3c48da55-6d0f-419e-8f85-1c86b0928860",
+      "kwargs": {
+        "column": "customer_key"
+      },
+      "meta": {
+        "critical": true
+      },
+      "type": "expect_column_values_to_be_unique"
+    },
+    {
+      "id": "082f4c38-03e9-4959-abd8-fb64eadaad77",
+      "kwargs": {
+        "column": "customer_key",
+        "regex": "^[0-9a-f]{64}$"
+      },
+      "meta": {
+        "critical": true
+      },
+      "type": "expect_column_values_to_match_regex"
+    },
+    {
+      "id": "6471ebc6-7aa9-42f4-8723-74186618ea2e",
+      "kwargs": {
+        "column": "region",
+        "value_set": [
+          "Tanger-T\u00e9touan-Al Hoce\u00efma",
+          "L'Oriental",
+          "F\u00e8s-Mekn\u00e8s",
+          "Rabat-Sal\u00e9-K\u00e9nitra",
+          "B\u00e9ni Mellal-Kh\u00e9nifra",
+          "Casablanca-Settat",
+          "Marrakech-Safi",
+          "Dr\u00e2a-Tafilalet",
+          "Souss-Massa",
+          "Guelmim-Oued Noun",
+          "La\u00e2youne-Sakia El Hamra",
+          "Dakhla-Oued Ed-Dahab"
+        ]
+      },
+      "meta": {
+        "critical": true
+      },
+      "type": "expect_column_values_to_be_in_set"
+    },
+    {
+      "id": "23de6acd-8473-43e5-a3f4-6c5d0df79f01",
+      "kwargs": {
+        "column": "segment",
+        "value_set": [
+          "etudiant",
+          "particulier",
+          "premium",
+          "professionnel"
+        ]
+      },
+      "meta": {
+        "critical": true
+      },
+      "type": "expect_column_values_to_be_in_set"
+    },
+    {
+      "id": "d3ed2011-3340-44ec-bb21-d246e52d8cae",
+      "kwargs": {
+        "column": "opened_at"
+      },
+      "meta": {
+        "critical": true
+      },
+      "type": "expect_column_values_to_not_be_null"
+    },
+    {
+      "id": "b68c9ca2-f46e-456c-8e29-fdc2419e9ef5",
+      "kwargs": {
+        "column_set": [
+          "customer_key",
+          "region",
+          "segment",
+          "opened_at",
+          "updated_at",
+          "_op",
+          "_cdc_offset",
+          "_cdc_ts"
+        ]
+      },
+      "meta": {
+        "critical": true
+      },
+      "type": "expect_table_columns_to_match_set"
+    }
+  ],
+  "id": "fc8e673d-8542-431e-ae2f-36835e5b0d32",
+  "meta": {
+    "great_expectations_version": "1.3.0"
+  },
+  "name": "silver_customers",
+  "notes": null
+}
