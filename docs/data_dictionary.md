@@ -84,7 +84,34 @@ Les topics CDC contiennent les PII en clair : leur accès est réservé à l'ing
 pseudonymisation a lieu en Silver.
 
 ## Source 1 : PaySim (batch historique)
-*À compléter à l'étape 4.*
+Fichier `PS_20174392719_1491204439457_log.csv` (6 362 620 lignes, 744 steps d'une heure). Bronze :
+`bronze/paysim_raw` (colonnes d'origine + `_ingestion_ts`, `_source='paysim_csv'`, `_file_name`, partition `day`).
+Le batch Silver prend les steps `< PAYSIM_STREAM_FROM_STEP` ; `event_ts = PAYSIM_EPOCH + (step - 1) h`,
+`transaction_id = 'ps-' || sha2(ligne)` (déterministe, donc idempotent).
+
+### `silver/transactions` (aucune PII)
+| Colonne | Type | Description |
+|---|---|---|
+| transaction_id | string | identifiant unique (clé de MERGE) |
+| event_ts / event_date | timestamp / date | horodatage UTC / partition |
+| step | int | heure PaySim (1..744) |
+| type | string | PAYMENT, TRANSFER, CASH_OUT, CASH_IN, DEBIT |
+| amount | double | montant (MAD) |
+| account_key, orig_key, dest_key | string | SHA-256 salé de `account_id`, `nameOrig`, `nameDest` |
+| dest_is_merchant | boolean | `nameDest` commence par `M` |
+| old/new_balance_orig, old/new_balance_dest | double | soldes PaySim (**fuite de données**, voir docs/ml_results.md) |
+| is_fraud, is_flagged_fraud | int | étiquette PaySim, règle PaySim > 200 000 |
+| channel, location | string | canal (app/ussd/web/agent), région marocaine |
+| _source, _silver_ts | string, timestamp | lignage |
+
+### `gold/features`
+Colonnes de `silver/transactions` + `hour_of_day`, `tx_count_1h`, `tx_amount_1h` (fenêtre glissante d'une heure
+par `account_key`, transaction courante exclue), `is_new_beneficiary`, `customer_tenure_days`, `amount_to_limit`,
+`segment`, `customer_region`.
+
+### `gold/fraud_scores`
+`transaction_id`, `event_ts`, `event_date`, `fraud_score` (probabilité), `prediction` (seuil du modèle),
+`model_version`, `score_source` (`speed` | `batch`), `scored_at`, `latency_ms`, `amount`, `type`, `is_fraud`.
 
 ## Source 2 : topic `transactions` (flux temps réel)
 Producteur : `python -m fraudguard.ingestion.producer`. Il rejoue les lignes PaySim dont `step >=
