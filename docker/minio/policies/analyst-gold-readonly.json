@@ -1,0 +1,27 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "LectureObjetsGold",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject"],
+      "Resource": ["arn:aws:s3:::lakehouse/gold/*"]
+    },
+    {
+      "Sid": "ListeGoldUniquement",
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket"],
+      "Resource": ["arn:aws:s3:::lakehouse"],
+      "Condition": {"StringLike": {"s3:prefix": ["gold/*", "gold"]}}
+    },
+    {
+      "Sid": "AucunAccesDonneesRestreintes",
+      "Effect": "Deny",
+      "Action": ["s3:*"],
+      "Resource": [
+        "arn:aws:s3:::lakehouse/bronze/*",
+        "arn:aws:s3:::lakehouse/silver_restricted/*"
+      ]
+    }
+  ]
+}
