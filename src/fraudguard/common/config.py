@@ -36,6 +36,7 @@ class Settings:
     kafka_bootstrap: str
     topic_transactions: str
     topic_alerts: str
+    topic_scores: str
     connect_url: str
 
     # PostgreSQL (base bank pour le CDC)
@@ -44,6 +45,7 @@ class Settings:
     pg_user: str
     pg_password: str
     pg_bank_db: str
+    pg_analytics_db: str
 
     # MLflow
     mlflow_tracking_uri: str
@@ -51,6 +53,7 @@ class Settings:
     # Données PaySim
     paysim_csv: str
     paysim_stream_from_step: int
+    paysim_epoch: str
 
     # Métriques Prometheus du producteur
     producer_metrics_port: int
@@ -64,6 +67,13 @@ class Settings:
         """Chaîne de connexion psycopg vers la base bank."""
         return (
             f"host={self.pg_host} port={self.pg_port} dbname={self.pg_bank_db} "
+            f"user={self.pg_user} password={self.pg_password}"
+        )
+
+    def pg_dsn(self, dbname: str) -> str:
+        """Chaîne de connexion psycopg vers une base de l'instance PostgreSQL."""
+        return (
+            f"host={self.pg_host} port={self.pg_port} dbname={dbname} "
             f"user={self.pg_user} password={self.pg_password}"
         )
 
@@ -92,15 +102,18 @@ def get_settings() -> Settings:
         kafka_bootstrap=_env("KAFKA_BOOTSTRAP_SERVERS", "127.0.0.1:9092"),
         topic_transactions=_env("KAFKA_TOPIC_TRANSACTIONS", "transactions"),
         topic_alerts=_env("KAFKA_TOPIC_ALERTS", "fraud_alerts"),
+        topic_scores=_env("KAFKA_TOPIC_SCORES", "fraud_scores_live"),
         connect_url=_env("KAFKA_CONNECT_URL", "http://127.0.0.1:8083"),
         pg_host=_env("POSTGRES_HOST", "127.0.0.1"),
         pg_port=int(_env("POSTGRES_PORT", "5432")),
         pg_user=_env("POSTGRES_USER", "fraudguard"),
         pg_password=_env("POSTGRES_PASSWORD", "fraudguard"),
         pg_bank_db=_env("POSTGRES_BANK_DB", "bank"),
+        pg_analytics_db=_env("POSTGRES_ANALYTICS_DB", "analytics"),
         mlflow_tracking_uri=_env("MLFLOW_TRACKING_URI", "http://127.0.0.1:5000"),
         paysim_csv=_env("PAYSIM_CSV", "data/raw/PS_20174392719_1491204439457_log.csv"),
         paysim_stream_from_step=int(_env("PAYSIM_STREAM_FROM_STEP", "601")),
+        paysim_epoch=_env("PAYSIM_EPOCH", "2026-11-01T00:00:00Z"),
         producer_metrics_port=int(_env("PRODUCER_METRICS_PORT", "8000")),
         spark_driver_memory=_env("SPARK_DRIVER_MEMORY", "4g"),
         spark_shuffle_partitions=int(_env("SPARK_SHUFFLE_PARTITIONS", "8")),

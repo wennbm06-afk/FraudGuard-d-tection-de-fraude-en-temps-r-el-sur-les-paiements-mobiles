@@ -1,0 +1,9 @@
+.venv
+.git
+data
+tools
+quality/gx/uncommitted
+mlruns
+spark-warehouse
+**/__pycache__
+.env

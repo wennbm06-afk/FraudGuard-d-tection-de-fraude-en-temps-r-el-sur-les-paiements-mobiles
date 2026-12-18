@@ -97,6 +97,39 @@ lisibles dans Kafka UI (`.\tasks.ps1 up-ui`, http://127.0.0.1:8085, topic `trans
 Tables, garanties (checkpoint + puits Delta idempotent) et résultats : [docs/lakehouse.md](docs/lakehouse.md).
 Console MinIO : http://127.0.0.1:9001 (bucket `lakehouse`).
 
+## Couche Silver et qualité (étape 5)
+```powershell
+.\.venv\Scripts\python -m fraudguard.silver.cdc
+.\.venv\Scripts\python -m fraudguard.silver.transactions --mode batch
+.\.venv\Scripts\python -m fraudguard.silver.quality      # rapport GX : quality/gx/uncommitted/data_docs/local_site/index.html
+```
+Détails : [docs/lakehouse.md](docs/lakehouse.md#silver--données-nettoyées-typées-dédupliquées-pseudonymisées).
+
+## Application (équipe risque + client mobile)
+```powershell
+.\.venv\Scripts\python -m fraudguard.gold.serving          # export Gold -> PostgreSQL analytics
+.\.venv\Scripts\python -m fraudguard.api --host 0.0.0.0    # http://127.0.0.1:8070  (API : /docs)
+# ou : docker compose --profile core --profile app up -d
+```
+Comptes de démonstration définis dans `.env` (`APP_ADMIN_*`, `APP_ANALYST_*`, `APP_CLIENT_*`).
+- **Administrateur** : règles métier, utilisateurs (verrouillage, 2FA), journal d'audit, supervision.
+- **Analyste** : tableau de bord temps réel, dossiers d'enquête, historique filtrable + export CSV, fiche
+  transaction expliquée, comptes à risque, listes noire/blanche, cube OLAP, modèle, rapport imprimable.
+- **Client** (PWA installable sur téléphone) : paiement avec verdict en direct, historique, notifications.
+
+Détails : [docs/application.md](docs/application.md) · démonstration : [docs/scenario_demo.md](docs/scenario_demo.md).
+
+## Documentation
+| Document | Contenu |
+|---|---|
+| [architecture.md](docs/architecture.md) | schéma Lambda en médaillon, choix contre Kappa |
+| [infrastructure.md](docs/infrastructure.md) | profils Docker, mémoire |
+| [lakehouse.md](docs/lakehouse.md) · [data_dictionary.md](docs/data_dictionary.md) | couches et colonnes |
+| [application.md](docs/application.md) | API, écrans, moteur de décision, sécurité |
+| [registre_traitement.md](docs/registre_traitement.md) | RGPD |
+| [fiche_tp.md](docs/fiche_tp.md) · [scenario_demo.md](docs/scenario_demo.md) · [presentation_plan.md](docs/presentation_plan.md) | livrables pédagogiques |
+| [limites.md](docs/limites.md) | limites du prototype |
+
 ## Arborescence
 ```
 docker-compose.yml   .env.example   Makefile   pyproject.toml
@@ -105,6 +138,8 @@ src/fraudguard/
   common/            config, spark_session, schemas, rules, features, pii (logique partagée batch/speed)
   ingestion/         générateur clients, producteur Kafka, Debezium, Bronze
   silver/ gold/ ml/ speed/
+  api/               backend FastAPI + interface web/PWA (static/)
+  governance/        effacement RGPD
 quality/             suites Great Expectations
 dags/                DAG Airflow
 notebooks/           exploration (pas de logique métier)
@@ -121,14 +156,14 @@ data/raw/            PaySim (gitignoré)
 | 2 | Clients Faker + CDC Debezium | ✅ |
 | 3 | Producteur Kafka | ✅ sur échantillon synthétique (à rejouer sur PaySim) |
 | 4 | Bronze | ✅ sur échantillon (comptage PaySim 6 362 620 à faire) |
-| 5 | Silver + Great Expectations | à faire |
-| 6 | Features + cube Gold | à faire |
-| 7 | ML + MLflow | à faire |
-| 8 | Speed + réconciliation | à faire |
-| 9 | Airflow | à faire |
-| 10 | Dashboards et supervision | à faire |
-| 11 | Gouvernance et RGPD | à faire |
-| 12 | Livrables | à faire |
+| 5 | Silver + Great Expectations | ✅ sur échantillon |
+| 6 | Features + cube Gold | ✅ (331 944 features, 9 298 cellules de cube sur l'échantillon) |
+| 7 | ML + MLflow | ✅ LR/GBT, avec/sans soldes, alias `champion`, rétroaction des analystes |
+| 8 | Speed + réconciliation | ✅ règles métier + listes + explicabilité, `MERGE` batch/speed |
+| 9 | Airflow | ✅ DAG `fraudguard_nightly` et `fraudguard_maintenance` |
+| 10 | Dashboards et supervision | ✅ Grafana (9 panneaux), Superset sur `analytics`, écran Supervision |
+| 11 | Gouvernance et RGPD | ✅ registre, effacement, politiques MinIO, audit, 2FA |
+| 12 | Livrables + application | ✅ application web/mobile, docs ; vérification sur PaySim complet à faire |
 
 ## Configuration
 Toute la configuration passe par des variables d'environnement (voir [.env.example](.env.example)),

@@ -1,0 +1,150 @@
+"""Espace client (application mobile) : compte, paiements, historique personnel.
+
+Le client ne voit que SES opérations et leur statut ; ni le score ni les règles déclenchées ne
+lui sont exposés (ils renseigneraient un fraudeur sur les seuils). La clé pseudonymisée de
+son compte est recalculée côté serveur (SHA-256 salé, même calcul que Silver) à partir du
+compte rattaché à son profil.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+import psycopg
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+
+from fraudguard.api.core.deps import CLIENT, User, audit, db, rows
+from fraudguard.api.services.payments import PaymentIn, account_key, publish_payment, status_label
+from fraudguard.common.config import Settings
+
+router = APIRouter(prefix="/api/me", tags=["client"])
+
+
+@router.get("/account")
+def my_account(
+    request: Request, user: User = Depends(CLIENT), conn: psycopg.Connection = Depends(db)
+) -> dict[str, Any]:
+    """Compte rattaché, plafond journalier et consommation du jour."""
+    settings: Settings = request.app.state.settings
+    info: dict[str, Any] = {"account_id": user.account_id, "full_name": user.full_name}
+    try:
+        with psycopg.connect(settings.pg_bank_dsn, connect_timeout=3) as bank:
+            acc = bank.execute(
+                """SELECT a.daily_limit, a.status, a.opened_at, c.segment, c.region
+                   FROM accounts a JOIN customers c USING (customer_id)
+                   WHERE a.account_id = %s""",
+                (user.account_id,),
+            ).fetchone()
+        if acc:
+            info.update(
+                daily_limit=float(acc[0]),
+                status=acc[1],
+                opened_at=str(acc[2]),
+                segment=acc[3],
+                region=acc[4],
+            )
+    except psycopg.Error:
+        info["status"] = "INCONNU"
+    key = account_key(user.account_id)
+    today = rows(
+        conn,
+        """SELECT coalesce(sum(amount) FILTER (WHERE decision = 'APPROVE'), 0) AS spent,
+                  count(*) AS nb,
+                  count(*) FILTER (WHERE decision = 'BLOCK') AS blocked
+           FROM live_scores WHERE account_key = %s AND event_ts >= date_trunc('day', now())""",
+        (key,),
+    )
+    info["today"] = today[0] if today else {"spent": 0, "nb": 0, "blocked": 0}
+    if "daily_limit" in info:
+        info["remaining"] = max(info["daily_limit"] - float(info["today"]["spent"]), 0.0)
+    return info
+
+
+@router.get("/transactions")
+def my_transactions(
+    user: User = Depends(CLIENT),
+    conn: psycopg.Connection = Depends(db),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    decision: Literal["APPROVE", "REVIEW", "BLOCK"] | None = None,
+) -> dict[str, Any]:
+    """Historique personnel (temps réel + historique consolidé), du plus récent au plus ancien."""
+    where, params = ["account_key = %s"], [account_key(user.account_id)]
+    if decision:
+        where.append("decision = %s")
+        params.append(decision)
+    clause = " AND ".join(where)
+    total = rows(conn, f"SELECT count(*) AS n FROM transactions_history WHERE {clause}", params)  # noqa: S608
+    items = rows(
+        conn,
+        f"""SELECT transaction_id, event_ts, type, amount, channel, location, decision
+            FROM transactions_history WHERE {clause}
+            ORDER BY event_ts DESC LIMIT %s OFFSET %s""",  # noqa: S608 - clauses fixes
+        [*params, page_size, (page - 1) * page_size],
+    )
+    return {"total": total[0]["n"] if total else 0, "items": [status_label(r) for r in items]}
+
+
+@router.post("/payments", status_code=202)
+def pay(
+    body: PaymentIn,
+    request: Request,
+    user: User = Depends(CLIENT),
+    conn: psycopg.Connection = Depends(db),
+) -> dict[str, Any]:
+    """Initie un paiement ; la décision arrive via la couche speed (GET /payments/{id})."""
+    result = publish_payment(
+        request.app.state.producer, request.app.state.settings, user.account_id, body
+    )
+    audit(
+        conn,
+        user,
+        "PAYMENT_SUBMITTED",
+        result["transaction_id"],
+        {"type": body.type, "amount": body.amount},
+        request,
+    )
+    conn.commit()
+    return result
+
+
+@router.get("/payments/{transaction_id}")
+def payment_status(
+    transaction_id: str, user: User = Depends(CLIENT), conn: psycopg.Connection = Depends(db)
+) -> dict[str, Any]:
+    """Décision d'un paiement du client (404 tant que la couche speed ne l'a pas traité)."""
+    found = rows(
+        conn,
+        """SELECT transaction_id, event_ts, scored_ts, type, amount, decision
+           FROM live_scores WHERE transaction_id = %s AND account_key = %s""",
+        (transaction_id, account_key(user.account_id)),
+    )
+    if not found:
+        raise HTTPException(404, "Paiement en cours d'analyse")
+    return status_label(found[0])
+
+
+@router.get("/notifications")
+def my_notifications(
+    user: User = Depends(CLIENT), conn: psycopg.Connection = Depends(db)
+) -> dict[str, Any]:
+    """50 dernières notifications et nombre de non lues."""
+    items = rows(
+        conn,
+        "SELECT * FROM notifications WHERE username = %s ORDER BY ts DESC LIMIT 50",
+        (user.username,),
+    )
+    return {"unread": sum(1 for n in items if n["read_at"] is None), "items": items}
+
+
+@router.post("/notifications/read")
+def read_notifications(
+    user: User = Depends(CLIENT), conn: psycopg.Connection = Depends(db)
+) -> dict[str, Any]:
+    """Marque toutes les notifications comme lues."""
+    conn.execute(
+        "UPDATE notifications SET read_at = now() WHERE username = %s AND read_at IS NULL",
+        (user.username,),
+    )
+    conn.commit()
+    return {"ok": True}

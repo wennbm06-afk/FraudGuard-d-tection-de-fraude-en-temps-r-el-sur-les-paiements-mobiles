@@ -1,0 +1,48 @@
+# Limites du prototype
+
+## Scores speed provisoires
+La couche speed score chaque micro-batch (`foreachBatch`, déclenchement toutes les secondes) avec des features
+de fenêtre calculées sur l'historique récent de `silver.transactions` (`recent_history`) : les transactions encore
+en transit, arrivées en retard ou les mises à jour CDC postérieures au score ne sont pas prises en compte. Le batch nocturne recalcule tout l'historique et **remplace** ces scores par un `MERGE` sur
+`transaction_id` (`score_source = batch`) pour les périodes clôturées (`--lag-days 1`) : seuls les scores batch font
+foi pour le reporting. Un score speed n'écrase jamais un score batch (condition du `MERGE`).
+
+## Fuite de données de PaySim
+Les colonnes de solde (`oldbalanceOrg`, `newbalanceOrig`, `oldbalanceDest`, `newbalanceDest`) rendent la fraude
+presque triviale à prédire : dans PaySim, une fraude vide le compte et le solde destinataire n'est pas mis à jour.
+Le modèle est donc évalué **avec et sans** ces variables (`docs/ml_results.md`) ; le modèle promu `@champion` est
+celui **sans** soldes, plus honnête. La règle métier R06 (vidage de compte) exploite la même information de façon
+explicite et explicable.
+
+## Données simulées
+- PaySim est un jeu synthétique (744 heures, ~0,13 % de fraudes, seulement sur TRANSFER et CASH_OUT).
+- Les clients (Faker `fr_FR`, ~100 000) sont reliés aux `nameOrig` par une correspondance déterministe : les profils
+  (âge, segment, région, plafond) sont plausibles mais sans lien causal avec la fraude.
+- Sans le CSV PaySim, les tests utilisent un échantillon synthétique sans signal : les métriques y sont faibles
+  (AUC-PR ≈ taux de base) et ne doivent pas être présentées comme des résultats.
+- Les paiements saisis dans l'application portent `is_fraud = 0` : l'étiquette n'est connue qu'après enquête.
+
+## Mono-nœud et ressources
+Tout tourne sur un poste (Spark `local[*]`, 4 Go de driver, un broker Kafka, une instance PostgreSQL). Les profils
+Docker ne doivent pas être lancés ensemble (OpenMetadata seul). Pas de haute disponibilité, pas de réplication
+Kafka (facteur 1), pas de reprise automatique hors des checkpoints Spark.
+
+## Exactly-once
+- **Kafka → Bronze (Delta)** : exactly-once effectif : le sink Delta de Structured Streaming est idempotent
+  (offsets dans le checkpoint, identifiant de batch dans `_delta_log`).
+- **Speed → `gold.fraud_scores`** : idempotent (MERGE sur `transaction_id`) : un micro-batch rejoué ne crée pas de doublon.
+- **Speed → topics `fraud_alerts` / `fraud_scores_live`** : *at-least-once* (producteur sans transactions Kafka) :
+  une alerte peut être publiée deux fois après une reprise ; l'API dédoublonne (`INSERT ... ON CONFLICT DO NOTHING`).
+- **Producteur PaySim** : idempotence activée (`enable.idempotence=true`), pas de transactions.
+
+## Modèle et décision
+- Seuil choisi sur le jeu de test (maximisation du F1) : à recalibrer sur données réelles selon le coût d'un faux
+  positif (client bloqué) et d'un faux négatif (perte).
+- Explicabilité approchée (importance × écart standardisé), pas des valeurs SHAP exactes.
+- Score de risque d'un compte : pondération experte, non apprise.
+
+## Sécurité et conformité
+- Pas de HTTPS ni de fournisseur d'identité (OIDC) : jetons HMAC signés, PBKDF2, TOTP, verrouillage, audit.
+- Secrets dans `.env` (non versionné) : en production, coffre (Vault) et rotation.
+- Effacement RGPD : suppression logique + `VACUUM` des fichiers Delta ; les sauvegardes externes ne sont pas traitées.
+- Application mobile en PWA : pas de notifications push natives ni de biométrie.

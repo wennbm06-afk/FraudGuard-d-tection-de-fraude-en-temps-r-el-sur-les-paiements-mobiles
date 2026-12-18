@@ -1,0 +1,94 @@
+"""Notifications des clients (application mobile).
+
+Le lien client <-> transaction passe par la clé pseudonymisée du compte : la clé de chaque compte
+client est recalculée (SHA-256 salé) et mise en cache quelques minutes.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import time
+from typing import Any
+
+import psycopg
+
+from fraudguard.common.config import get_pii_salt
+
+_CACHE: dict[str, Any] = {"at": 0.0, "keys": {}}
+CACHE_TTL_S = 120
+
+DECISION_MESSAGES = {
+    "APPROVE": ("success", "Opération acceptée", "Votre {type} de {amount} MAD a été exécutée."),
+    "REVIEW": (
+        "warning",
+        "Opération en vérification",
+        "Par sécurité, votre {type} de {amount} MAD est en cours de vérification par notre équipe.",
+    ),
+    "BLOCK": (
+        "danger",
+        "Opération bloquée",
+        "Votre {type} de {amount} MAD a été bloquée. Si vous n'en êtes pas l'auteur, contactez "
+        "votre agence.",
+    ),
+}
+CASE_MESSAGES = {
+    "FALSE_POSITIVE": (
+        "success",
+        "Opération validée",
+        "Après vérification, votre {type} de {amount} MAD a été validée. Merci de votre patience.",
+    ),
+    "CONFIRMED_FRAUD": (
+        "danger",
+        "Fraude confirmée sur votre compte",
+        "Une opération frauduleuse ({type} de {amount} MAD) a été stoppée. Votre conseiller va "
+        "vous contacter pour sécuriser votre compte.",
+    ),
+}
+TYPE_FR = {
+    "PAYMENT": "paiement",
+    "TRANSFER": "virement",
+    "CASH_OUT": "retrait",
+    "CASH_IN": "dépôt",
+    "DEBIT": "prélèvement",
+}
+
+
+def client_for_key(conn: psycopg.Connection, account_key: str | None) -> str | None:
+    """Identifiant du client propriétaire du compte pseudonymisé (None si aucun)."""
+    if not account_key:
+        return None
+    if time.monotonic() - _CACHE["at"] > CACHE_TTL_S:
+        salt = get_pii_salt()
+        rows = conn.execute(
+            "SELECT username, account_id FROM users WHERE role = 'client' AND active"
+        ).fetchall()
+        _CACHE["keys"] = {
+            hashlib.sha256(
+                (salt + (r["account_id"] if isinstance(r, dict) else r[1])).encode()
+            ).hexdigest(): (r["username"] if isinstance(r, dict) else r[0])
+            for r in rows
+        }
+        _CACHE["at"] = time.monotonic()
+    return _CACHE["keys"].get(account_key)
+
+
+def notify(
+    conn: psycopg.Connection,
+    username: str,
+    template: tuple[str, str, str],
+    tx: dict[str, Any],
+) -> None:
+    """Crée une notification à partir d'un modèle (niveau, titre, corps)."""
+    level, title, body = template
+    amount = f"{float(tx.get('amount') or 0):,.2f}".replace(",", " ").replace(".", ",")
+    conn.execute(
+        """INSERT INTO notifications (username, level, title, body, transaction_id)
+           VALUES (%s, %s, %s, %s, %s)""",
+        (
+            username,
+            level,
+            title,
+            body.format(type=TYPE_FR.get(tx.get("type"), "opération"), amount=amount),
+            tx.get("transaction_id"),
+        ),
+    )

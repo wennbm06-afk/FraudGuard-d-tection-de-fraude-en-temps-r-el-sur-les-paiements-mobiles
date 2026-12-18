@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1736">
+  <meta name="description" content="FraudGuard : détection de fraude en temps réel sur les paiements mobiles">
+  <title>FraudGuard</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/static/assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/assets/icon-192.png">
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/layout.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+  <link rel="stylesheet" href="/static/css/mobile.css">
+  <link rel="stylesheet" href="/static/css/print.css">
+</head>
+<body>
+  <!-- Connexion -->
+  <section id="login" class="login" hidden>
+    <div class="login-card">
+      <div class="login-brand"><img src="/static/assets/icon.svg" alt="" width="44" height="44">
+        <div><strong>FraudGuard</strong><span>Détection de fraude en temps réel</span></div></div>
+      <form id="login-form" autocomplete="on">
+        <label>Identifiant<input name="username" autocomplete="username" required autofocus></label>
+        <label>Mot de passe<input name="password" type="password" autocomplete="current-password" required></label>
+        <label id="otp-row" hidden>Code de vérification (2FA)<input name="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code"></label>
+        <p class="form-error" id="login-error" hidden></p>
+        <button class="btn primary block" type="submit">Se connecter</button>
+      </form>
+      <p class="login-foot">Espaces : administrateur · analyste risque · client (application mobile)</p>
+    </div>
+  </section>
+
+  <!-- Application -->
+  <div id="shell" class="shell" hidden>
+    <aside class="sidebar" id="sidebar">
+      <div class="side-brand"><img src="/static/assets/icon.svg" alt="" width="30" height="30"><span>FraudGuard</span></div>
+      <nav id="nav" class="nav"></nav>
+      <div class="side-foot" id="side-foot"></div>
+    </aside>
+    <div class="main">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menu-btn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button>
+        <h1 id="page-title">FraudGuard</h1>
+        <div class="top-right">
+          <span class="live" id="live" hidden><span class="dot"></span><span id="live-label">temps réel</span></span>
+          <div class="user-chip" id="user-chip"></div>
+        </div>
+      </header>
+      <main id="view" class="view"></main>
+    </div>
+    <nav class="bottom-nav" id="bottom-nav"></nav>
+  </div>
+
+  <!-- Panneau latéral de détail -->
+  <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+  <aside class="drawer" id="drawer" aria-hidden="true"><div id="drawer-body"></div></aside>
+  <!-- Fenêtre modale -->
+  <div class="modal-backdrop" id="modal" hidden><div class="modal" id="modal-body" role="dialog" aria-modal="true"></div></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/static/js/main.js"></script>
+</body>
+</html>

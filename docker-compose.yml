@@ -5,9 +5,10 @@
 #   ml            serveur MLflow                       (avec core)
 #   orchestration Airflow LocalExecutor + Spark local  (avec core)
 #   viz           Superset, Prometheus, Grafana        (avec core)
+#   app           API FastAPI + application web/mobile (avec core ; ml conseillé)
 #   gov           OpenMetadata                         (SEUL : arrêter les autres profils avant)
 # Lancement : `.\tasks.ps1 up-core` (Windows) ou `make up-core`, puis `bash scripts/check_infra.sh`.
-# Budget mémoire (mem_limit) : core ≈ 2,4 Go, ui 0,4, ml 0,5, orchestration 1,8, viz 1,5, gov 2,8.
+# Budget mémoire (mem_limit) : core ≈ 2,4 Go, ui 0,4, ml 0,5, app 0,5, orchestration 1,8, viz 1,5, gov 2,8.
 # =============================================================================
 name: fraudguard
 
@@ -23,6 +24,7 @@ x-fraudguard-env: &fraudguard-env
   POSTGRES_USER: ${POSTGRES_USER}
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
   POSTGRES_BANK_DB: bank
+  POSTGRES_ANALYTICS_DB: analytics
   MLFLOW_TRACKING_URI: http://mlflow:5000
   PII_SALT: ${PII_SALT}
 
@@ -237,6 +239,40 @@ services:
       retries: 12
       start_period: 20s
 
+  # ----------------------------------------------------------------- app ----
+  app:
+    build:
+      context: .
+      dockerfile: docker/app/Dockerfile
+    image: fraudguard/app:0.1.0
+    profiles: [app]
+    mem_limit: 512m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8070:8070"
+    environment:
+      <<: *fraudguard-env
+      KAFKA_TOPIC_TRANSACTIONS: transactions
+      KAFKA_TOPIC_ALERTS: fraud_alerts
+      KAFKA_TOPIC_SCORES: fraud_scores_live
+      API_SECRET_KEY: ${API_SECRET_KEY}
+      APP_ADMIN_USER: ${APP_ADMIN_USER:-admin}
+      APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD}
+      APP_ANALYST_USER: ${APP_ANALYST_USER:-analyste}
+      APP_ANALYST_PASSWORD: ${APP_ANALYST_PASSWORD}
+      APP_CLIENT_USER: ${APP_CLIENT_USER:-client}
+      APP_CLIENT_PASSWORD: ${APP_CLIENT_PASSWORD}
+      APP_CLIENT_ACCOUNT: ${APP_CLIENT_ACCOUNT:-ACC-0000042}
+      # métriques des jobs lancés sur l'hôte (Windows : host.docker.internal)
+      SPEED_METRICS_URL: http://host.docker.internal:8001/metrics
+      PRODUCER_METRICS_URL: http://host.docker.internal:8000/metrics
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
   # ------------------------------------------------------- orchestration ----
   airflow-init:
     build: ./docker/airflow
@@ -321,6 +357,8 @@ services:
         superset fab create-admin --username "${SUPERSET_ADMIN_USER}" --password "${SUPERSET_ADMIN_PASSWORD}" \
           --firstname Admin --lastname FraudGuard --email admin@fraudguard.local || true
         superset init
+        # Source de données : base de service `analytics` (copie de Gold, voir gold/serving.py)
+        superset set_database_uri -d analytics -u "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/analytics" || true
         exec /usr/bin/run-server.sh
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://localhost:8088/health"]

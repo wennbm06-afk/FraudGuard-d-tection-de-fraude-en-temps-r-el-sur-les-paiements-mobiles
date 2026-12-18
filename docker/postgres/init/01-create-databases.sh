@@ -2,7 +2,7 @@
 # Crée les bases applicatives sur l'instance PostgreSQL unique (exécuté au premier démarrage uniquement).
 set -eu
 
-for db in bank airflow mlflow superset; do
+for db in bank airflow mlflow superset analytics; do
   echo "Création de la base ${db}"
   psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres <<-EOSQL
 	SELECT 'CREATE DATABASE ${db} OWNER ${POSTGRES_USER}'
