@@ -122,8 +122,10 @@ def recent_history(silver: DataFrame, batch: DataFrame) -> DataFrame:
 
 
 def add_customer_features(df: DataFrame, accounts: DataFrame, customers: DataFrame) -> DataFrame:
-    """Jointure référentiel (Silver CDC) : segment, région, ancienneté, plafond."""
-    acc = accounts.select("account_key", "customer_key", "daily_limit")
+    """Jointure référentiel (Silver CDC) : segment, région, ancienneté, plafond, statut."""
+    acc = accounts.select(
+        "account_key", "customer_key", "daily_limit", F.col("status").alias("account_status")
+    )
     cust = customers.select(
         "customer_key", "segment", F.col("region").alias("customer_region"), "opened_at"
     )
@@ -140,6 +142,7 @@ def add_customer_features(df: DataFrame, accounts: DataFrame, customers: DataFra
         )
         .withColumn("segment", F.coalesce("segment", F.lit("inconnu")))
         .withColumn("customer_region", F.coalesce("customer_region", F.lit("inconnue")))
+        .withColumn("account_status", F.coalesce("account_status", F.lit("ACTIVE")))
         .drop("opened_at", "daily_limit")
     )
 
