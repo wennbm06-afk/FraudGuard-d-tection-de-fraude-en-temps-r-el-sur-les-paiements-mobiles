@@ -1,6 +1,7 @@
 // Service worker (PWA) : stratégie « réseau d'abord, cache en secours » pour l'interface ;
 // les appels /api/ ne sont jamais mis en cache (données toujours fraîches).
-const CACHE = "fraudguard-v4";
+// Reçoit aussi les notifications push (Web Push), même application fermée.
+const CACHE = "fraudguard-v5";
 // Pré-chargé à l'installation ; les autres modules sont mis en cache au premier affichage.
 const SHELL = [
   "/", "/manifest.webmanifest", "/static/assets/icon.svg", "/static/js/main.js",
@@ -32,4 +33,28 @@ self.addEventListener("fetch", (e) => {
       })
       .catch(() => caches.match(shellRequest)),
   );
+});
+
+// ------------------------------------------------------------------ notifications push
+// Charge utile chiffrée par le serveur (VAPID) : { title, body, url, tag }.
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data?.text() }; }
+  e.waitUntil(self.registration.showNotification(d.title || "FraudGuard", {
+    body: d.body || "",
+    icon: "/static/assets/icon-192.png",
+    badge: "/static/assets/icon-192.png",
+    tag: d.tag || undefined,
+    data: { url: d.url || "/app/notifications" },
+  }));
+});
+
+// Clic : réutilise un onglet ouvert de l'application, sinon en ouvre un.
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || "/", self.location.origin).href;
+  e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+    const win = wins.find((w) => w.url.startsWith(self.location.origin));
+    return win ? win.focus().then((w) => w.navigate(url)) : self.clients.openWindow(url);
+  }));
 });

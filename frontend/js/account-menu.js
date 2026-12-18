@@ -1,8 +1,9 @@
-// Menu du compte (équipe risque) : changement de mot de passe, double authentification, déconnexion.
+// Menu du compte (équipe risque) : mot de passe, double authentification, passkeys, déconnexion.
 import { api } from "./lib/api.js";
 import { $, esc } from "./lib/dom.js";
 import { label } from "./lib/format.js";
 import { modal, toast } from "./lib/ui.js";
+import { passkeySection } from "./security.js";
 
 export function accountMenu(ctx) {
   const u = ctx.user;
@@ -14,10 +15,12 @@ export function accountMenu(ctx) {
     </form>
     <div class="mt"><h3>Double authentification (TOTP)</h3>
       <p class="small muted">${u.totp_enabled ? "Activée : un code à 6 chiffres est demandé à chaque connexion." : "Désactivée. Recommandée pour les comptes administrateur et analyste."}</p>
-      <button class="btn sm" type="button" id="tfa">${u.totp_enabled ? "Désactiver la 2FA" : "Activer la 2FA"}</button></div>`,
+      <button class="btn sm" type="button" id="tfa">${u.totp_enabled ? "Désactiver la 2FA" : "Activer la 2FA"}</button></div>
+    <div class="mt" id="sec-passkeys"></div>`,
   async (d) => { await api("/api/auth/password", { method: "POST", body: d }); toast("Mot de passe modifié"); });
   $("#logout").onclick = ctx.logout;
   $("#tfa").onclick = () => (u.totp_enabled ? disable2fa(ctx) : enable2fa(ctx));
+  passkeySection($("#sec-passkeys")).catch(() => {});
 }
 
 /** Étape 1 : le serveur génère un secret ; étape 2 : un premier code valide active la 2FA. */

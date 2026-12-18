@@ -36,6 +36,7 @@ a { color: var(--accent); }
 .login-brand strong { display: block; font-size: 1.3rem; }
 .login-brand span { color: var(--muted); font-size: .85rem; }
 .login-foot { color: var(--muted); font-size: .75rem; text-align: center; margin: 16px 0 0; }
+#passkey-login { margin-top: 8px; }
 .form-error { color: var(--danger); background: var(--danger-soft); padding: 8px 10px; border-radius: 8px; margin: 0; }
 
 /* Formulaires */

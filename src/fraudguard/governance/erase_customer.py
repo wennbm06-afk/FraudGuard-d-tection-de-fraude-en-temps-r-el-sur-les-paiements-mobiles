@@ -4,7 +4,8 @@
    propagent la suppression en Bronze/Silver au prochain `silver.cdc` ;
 2. Silver / Gold (Delta) : DELETE des lignes portant ses clés pseudonymisées (transactions,
    quarantaine, features, scores, id_map) ;
-3. base de service `analytics` : DELETE des scores et alertes ;
+3. base de service `analytics` : DELETE des scores (batch et temps réel) et alertes, et du compte
+   de l'application mobile (notifications, passkeys, abonnements push) ;
 4. VACUUM (rétention 0 h, option `--vacuum`) pour supprimer physiquement les anciens fichiers
    Parquet ; sinon ils disparaissent au prochain VACUUM hebdomadaire (DAG de maintenance, 7 j).
 
@@ -57,6 +58,32 @@ def customer_accounts(settings: Settings, customer_id: str) -> list[str]:
     return [r[0] for r in rows]
 
 
+def erase_app_accounts(conn: psycopg.Connection, accounts: list[str]) -> dict[str, int]:
+    """Comptes de l'application mobile rattachés : notifications, passkeys et abonnements push
+    (supprimés en cascade avec l'utilisateur)."""
+    users = [
+        r[0]
+        for r in conn.execute(
+            "SELECT username FROM users WHERE account_id = ANY(%s)", (accounts,)
+        ).fetchall()
+    ]
+    if not users:
+        return {}
+    report = {}
+    for table in ("passkeys", "push_subscriptions"):  # comptés avant la cascade
+        report[f"analytics.{table}"] = conn.execute(
+            f"SELECT count(*) FROM {table} WHERE username = ANY(%s)",  # noqa: S608 - liste fixe
+            (users,),
+        ).fetchone()[0]
+    report["analytics.notifications"] = conn.execute(
+        "DELETE FROM notifications WHERE username = ANY(%s)", (users,)
+    ).rowcount
+    report["analytics.users"] = conn.execute(
+        "DELETE FROM users WHERE username = ANY(%s)", (users,)
+    ).rowcount
+    return report
+
+
 def erase(
     spark: SparkSession, settings: Settings, customer_id: str, dry_run: bool, vacuum: bool
 ) -> dict[str, int]:
@@ -82,7 +109,7 @@ def erase(
                 dt.vacuum(0)
 
     with psycopg.connect(settings.pg_dsn(settings.pg_analytics_db)) as conn:
-        for table in ("fraud_scores", "alerts"):
+        for table in ("fraud_scores", "alerts", "live_scores"):
             try:
                 cur = conn.execute(
                     f"DELETE FROM {table} WHERE account_key = ANY(%s)",  # noqa: S608 - liste fixe
@@ -91,6 +118,10 @@ def erase(
                 report[f"analytics.{table}"] = cur.rowcount
             except psycopg.errors.UndefinedTable:
                 conn.rollback()
+        try:
+            report.update(erase_app_accounts(conn, accounts))
+        except psycopg.errors.UndefinedTable:
+            conn.rollback()
         if dry_run:
             conn.rollback()
         else:

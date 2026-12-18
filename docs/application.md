@@ -5,12 +5,21 @@
 |---|---|---|
 | Backend | FastAPI (`src/fraudguard/api/`) | API REST sécurisée, flux temps réel (Server-Sent Events), moteur de dossiers d'enquête |
 | Base de service | PostgreSQL `analytics` | copie légère de Gold (`kpi_daily`, `fraud_cube`, `fraud_scores`) exportée par `gold/serving.py` + tables applicatives |
-| Interface web | HTML/CSS/JS modules, sans framework (`api/static/`) | espaces **administrateur** et **analyste risque** |
+| Interface web | HTML/CSS/JS modules, sans framework (`frontend/`) | espaces **administrateur** et **analyste risque** |
 | Application mobile | **PWA** installable (manifeste + service worker) | espace **client** : paiement, historique, alertes |
 
 L'API ne démarre aucune JVM : elle lit PostgreSQL et consomme le topic Kafka `fraud_scores_live`. Elle n'expose
 **aucune donnée personnelle** à l'équipe risque : comptes et bénéficiaires apparaissent sous forme de clés
 pseudonymisées (SHA-256 salé, `PII_SALT`), comme dans Gold.
+
+Organisation du backend (`src/fraudguard/api/`), dépendances à sens unique `routers → services → core/db` :
+
+| Dossier | Contenu |
+|---|---|
+| `core/` | sécurité (PBKDF2, jetons, TOTP), dépendances FastAPI (connexion, rôles, audit) |
+| `db/` | schéma `analytics` : tables applicatives, migrations, comptes initiaux |
+| `services/` | logique sans HTTP : sessions, passkeys, push, notifications, dossiers, fiche transaction, paiements, temps réel, risque, supervision |
+| `routers/` | un fichier par domaine HTTP ; un routeur n'importe jamais un autre routeur |
 
 ```mermaid
 flowchart LR
@@ -21,7 +30,7 @@ flowchart LR
   S --> A[(fraud_alerts)]
   L --> API
   API -- SSE --> W[Analystes / admin]
-  API -- notifications --> C
+  API -- notifications + push --> C
   G[(Gold Delta)] -- gold.serving --> PG[(PostgreSQL analytics)]
   PG --> API
 ```
@@ -39,7 +48,9 @@ Comptes créés au premier démarrage à partir de `.env` (jamais dans le code) 
 
 Sur le téléphone (même Wi-Fi) : `http://<IP du PC>:8070`, puis « Ajouter à l'écran d'accueil ». Autoriser le port :
 `New-NetFirewallRule -DisplayName FraudGuard -Direction Inbound -LocalPort 8070 -Protocol TCP -Action Allow`.
-Le cache hors ligne du service worker exige HTTPS ou `localhost`.
+Le cache hors ligne du service worker, les passkeys et le push exigent HTTPS ou `localhost` : sur le
+téléphone, passer par un reverse proxy HTTPS (ou un tunnel) et renseigner `WEBAUTHN_RP_ID` / `WEBAUTHN_ORIGINS`.
+Sur le PC, ouvrir **http://localhost:8070** (et non 127.0.0.1 : une adresse IP ne peut pas porter de passkey).
 
 ## Rôles et écrans
 | Espace | Écran | Contenu |
@@ -61,8 +72,9 @@ Le cache hors ligne du service worker exige HTTPS ou `localhost`.
 | Client (mobile) | Accueil | plafond journalier restant, dernières opérations, opérations bloquées du jour |
 | | Payer / Envoyer | saisie, verdict en direct (acceptée, en vérification, refusée) et temps de réponse |
 | | Historique | opérations et statut (sans score ni règle : information réservée à la banque) |
-| | Alertes | notifications : opération retenue ou refusée, résultat de la vérification |
-| | Profil | informations du compte, mot de passe |
+| | Accueil / Alertes | **« Est-ce bien vous ? »** sur chaque opération retenue ou bloquée : « oui » (signé par biométrie si une passkey existe) ou « non » |
+| | Alertes | notifications : opération retenue ou refusée, résultat de la vérification ; aussi en **push** sur l'appareil |
+| | Profil | informations du compte, notifications push, passkeys, mot de passe |
 
 ## Moteur de décision (`common/business_rules.py`)
 La décision combine le **score du modèle** et des **règles métier** paramétrables (table `business_rules`) :
@@ -102,9 +114,39 @@ est tracé dans MLflow (`analyst_labels`).
 - Contrôle d'accès par rôle sur chaque route (`deps.require`) ; un client ne voit que son propre compte.
 - **Verrouillage** après 5 échecs pendant 15 min (HTTP 423) ; déverrouillage par l'administrateur.
 - **Double authentification TOTP** (RFC 6238, compatible Google/Microsoft Authenticator) activable depuis le menu utilisateur.
+- **Passkeys** (WebAuthn / FIDO2, bibliothèque `webauthn`) : connexion sans mot de passe par empreinte, Face ID ou
+  Windows Hello. Le serveur ne stocke que la clé publique ; vérification de l'utilisateur exigée (biométrie ou code
+  de l'appareil), défi aléatoire à usage unique, lié à son objet et valable 2 min, compteur de signatures contrôlé
+  (clone), origine vérifiée (résiste à l'hameçonnage). Une passkey vaut double authentification : le TOTP n'est pas
+  redemandé. Gestion : menu utilisateur (équipe) ou Profil (client).
 - **Journal d'audit** de toutes les actions sensibles (connexion, échec, règle, liste, dossier, utilisateur).
 - Listes noire/blanche stockées sous forme de clés pseudonymisées, identifiant affiché masqué (`C6•••`).
 - Décision automatisée soumise à revue humaine (RGPD art. 22) : toute opération REVIEW ouvre un dossier.
+
+## « Est-ce bien vous ? » (confirmation par le titulaire)
+Pour une décision REVIEW ou BLOCK, le client reçoit une notification (application + push) qui lui demande s'il est
+l'auteur de l'opération ; la question apparaît en tête de l'Accueil et dans Alertes.
+
+| Réponse | Effet |
+|---|---|
+| « Oui, c'est moi » | si le client a une passkey, la biométrie est **exigée** : signature d'un défi lié à cette transaction (`confirm:<id>`), inutilisable pour une autre opération ; réponse versée au dossier (`client_verified = true`) |
+| « Non, ce n'est pas moi » | pas de vérification (signaler doit rester simple) ; dossier passé en **priorité haute** |
+
+La réponse est unique, horodatée (`cases.client_answer`, `client_answered_at`), ajoutée à la chronologie
+(événement `CLIENT`), auditée et poussée en direct à l'équipe risque (`event: client` sur le flux SSE). Elle
+**ne débloque rien** : un fraudeur en possession du téléphone déverrouillé pourrait répondre « oui » ; la
+décision reste à l'analyste, qui voit si la réponse a été signée par biométrie.
+
+## Notifications push (Web Push)
+- Chaque notification client est aussi envoyée en push (RFC 8030, VAPID RFC 8292, bibliothèque `pywebpush`), chiffrée
+  de bout en bout : le service push du navigateur (FCM, Mozilla, Apple) ne lit pas le contenu.
+- Configuration : `python -m fraudguard.api.services.push` génère `VAPID_PRIVATE_KEY` à copier dans `.env` (la clé
+  publique en est dérivée) ; `VAPID_SUBJECT` = contact de l'exploitant. Sans clé, le push est désactivé.
+- Activation par appareil depuis le Profil (bouton « Envoyer un test ») ; sur iPhone (iOS 16.4+), installer d'abord
+  l'application sur l'écran d'accueil.
+- Envoi dans un thread séparé (le scoring n'attend pas) ; abonnements expirés (404/410) supprimés ; adresse
+  d'abonnement limitée à HTTPS vers un nom d'hôte public (pas d'IP, localhost ou nom interne : anti-SSRF).
+- Contenu minimal (s'affiche sur l'écran verrouillé) ; un clic ouvre l'écran Alertes.
 
 ## API REST (extrait ; documentation complète sur `/docs`)
 | Méthode | Route | Rôle | Description |
@@ -112,10 +154,14 @@ est tracé dans MLflow (`analyst_labels`).
 | POST | `/api/auth/login` | public | `{username, password, otp?}` → jeton ; 401 `OTP_REQUIRED`, 423 verrouillé |
 | GET | `/api/auth/me` | tous | profil courant |
 | POST | `/api/auth/password` · `/api/auth/2fa/setup` · `/enable` · `/disable` | tous | mot de passe et 2FA |
+| POST | `/api/auth/passkeys/login/options` · `/api/auth/passkeys/login` | public | connexion par passkey (défi puis signature) |
+| GET/POST/DELETE | `/api/auth/passkeys` · `/register/options` · `/register` · `/{id}` | tous | passkeys de l'utilisateur |
+| GET | `/api/push/key` | public | clé publique VAPID (`enabled: false` sans configuration) |
+| POST | `/api/push/subscribe` · `/unsubscribe` · `/test` | tous | notifications push de l'appareil |
 | GET | `/api/kpi` · `/api/cube` · `/api/stats/rules` | équipe | indicateurs, cube, efficacité des règles |
 | GET | `/api/transactions` · `/api/transactions/{id}` | équipe | historique filtrable, fiche détaillée |
 | GET/PATCH | `/api/cases` · `/api/cases/{id}` | équipe | dossiers d'enquête |
-| GET | `/api/stream?token=` | équipe | flux SSE `event: score` |
+| GET | `/api/stream?token=` | équipe | flux SSE `event: score` et `event: client` |
 | POST | `/api/simulate` | équipe | transaction de test |
 | GET | `/api/model` | équipe | modèle `@champion` |
 | GET/POST/DELETE | `/api/watchlists` | équipe | listes noire/blanche |
@@ -126,14 +172,16 @@ est tracé dans MLflow (`analyst_labels`).
 | GET/POST/PATCH | `/api/admin/users[...]` · GET `/api/admin/audit` | admin | utilisateurs, audit |
 | GET | `/api/me/account` · `/api/me/transactions` | client | compte et opérations |
 | POST/GET | `/api/me/payments` · `/api/me/payments/{id}` | client | paiement et suivi de la décision |
-| GET/POST | `/api/me/notifications` · `/api/me/notifications/read` | client | notifications |
+| GET/POST | `/api/me/notifications` · `/api/me/notifications/read` | client | notifications (`pending` : confirmation attendue) |
+| POST | `/api/me/transactions/{id}/confirm/options` · `/confirm` | client | « Est-ce bien vous ? » (`{answer: YES\|NO, challenge_id?, credential?}`) |
 
-## Tables applicatives (`api/schema.py`)
-`users`, `audit_log`, `cases`, `case_events`, `notifications`, `business_rules`, `watchlists`, `live_scores`,
-`alerts` ; vue `transactions_history` = `fraud_scores` (batch, fait foi) ∪ `live_scores` (speed, provisoires).
+## Tables applicatives (`api/db/schema.py`, détail : [data_dictionary.md](data_dictionary.md#base-de-service-analytics))
+`users`, `audit_log`, `cases` (+ réponse du client), `case_events`, `notifications` (+ `action`), `business_rules`,
+`watchlists`, `live_scores`, `alerts`, `passkeys` (clés publiques), `webauthn_challenges` (défis, 2 min),
+`push_subscriptions` (un abonnement par appareil) ; vue `transactions_history` = `fraud_scores` (batch, fait foi) ∪ `live_scores` (speed, provisoires).
 
 ## Limites et perspectives
-- Application mobile en PWA : une application native (Flutter / React Native) avec notifications push
-  (FCM/APNs) et biométrie est la suite naturelle ; l'API REST est déjà prête pour ce client.
+- Application mobile en PWA, avec push et biométrie (passkeys) standard du Web ; une application native
+  (Flutter / React Native) reste possible : l'API REST est déjà prête pour ce client.
 - Le paiement simulé porte `is_fraud = 0` : l'étiquette n'est connue qu'après enquête.
 - HTTPS à mettre en place (reverse proxy) avant toute exposition hors du poste.

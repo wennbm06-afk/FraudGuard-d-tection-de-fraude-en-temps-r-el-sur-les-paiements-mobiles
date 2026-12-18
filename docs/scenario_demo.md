@@ -22,7 +22,8 @@ du navigateur, F12 → mode appareil) connecté en `client`. Vérifier l'écran 
 | 1-2 | Analyste → Tableau de bord | KPI, activité 24 h qui bouge en direct (SSE) | le flux Kafka est scoré en continu |
 | 2-3 | Client (mobile) → Payer | paiement marchand de 150 MAD | verdict **acceptée** en ~1-2 s, temps affiché |
 | 3-4 | Client → Envoyer | TRANSFER de 250 000 MAD qui vide le compte vers un nouveau bénéficiaire | verdict **refusée** ou **en vérification** ; une notification arrive dans « Alertes » |
-| 4-5 | Analyste → toast + Dossiers | le dossier apparaît en tête (priorité haute) | ouverture automatique d'un dossier : revue humaine (RGPD art. 22) |
+| 4-5 | Client → « Est-ce bien vous ? » | répondre « Non, ce n'est pas moi » (ou « Oui » avec l'empreinte / Windows Hello) ; notification push sur le téléphone | le client participe à la détection ; la biométrie ne quitte pas l'appareil |
+| 4-5 | Analyste → toast + Dossiers | le dossier apparaît en tête (priorité haute), réponse du client dans la fiche | ouverture automatique d'un dossier : revue humaine (RGPD art. 22) |
 | 5-6 | Fiche transaction | jauge de score, règles R03/R05/R06, **« Pourquoi ce score ? »** | décision explicable : modèle + règles métier |
 | 6-7 | Fiche → « Bénéficiaire en liste noire » | motif, 30 jours | rejouer un petit envoi vers ce bénéficiaire : **refusé** par R09 en moins de 60 s |
 | 7-8 | Dossier → « Confirmer la fraude » | commentaire obligatoire | le client reçoit la notification ; le verdict servira au réentraînement nocturne |

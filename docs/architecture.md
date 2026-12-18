@@ -85,7 +85,7 @@ flowchart LR
 | Complexité opérationnelle | deux chemins à superviser | un seul |
 
 Le principal reproche fait à Lambda (deux bases de code) est neutralisé ici par la règle « aucune logique
-dupliquée » : le streaming appelle `silver.transactions.process()` et `common.features`, testés pour donner
+dupliquée » : le streaming appelle `common.silver.process()` et `common.features`, testés pour donner
 le même résultat que le batch (`tests/test_features.py`).
 
 ## Garanties

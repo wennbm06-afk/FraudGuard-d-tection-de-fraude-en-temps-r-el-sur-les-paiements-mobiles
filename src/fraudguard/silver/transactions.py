@@ -1,7 +1,7 @@
 """Silver transactions : Bronze -> silver/transactions, silver/quarantine, id_map restreinte.
 
-Le batch et le streaming appellent EXACTEMENT la même fonction `process()` (règles de
-common/rules.py puis pseudonymisation de common/pii.py) :
+Le batch et le streaming appellent EXACTEMENT la même fonction `common.silver.process()`
+(règles de common/rules.py puis pseudonymisation de common/pii.py) :
 - batch (`--mode batch`, couche batch nocturne) : recalcule tout depuis Bronze (historique PaySim
   avant la coupure + toutes les transactions reçues par Kafka), puis remplace les tables ;
 - streaming (`--mode stream`, couche speed) : lit bronze/transactions_raw en continu, et chaque
@@ -23,41 +23,15 @@ from delta.tables import DeltaTable
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
-from fraudguard.common import pii, rules
+from fraudguard.common import rules
 from fraudguard.common.bank import count_accounts
 from fraudguard.common.config import Settings, get_pii_salt, get_settings
 from fraudguard.common.delta_utils import ID_MAP_KEYS, merge_insert_new
 from fraudguard.common.logging_utils import setup_logging
+from fraudguard.common.silver import process
 from fraudguard.common.spark_session import get_spark
 
 logger = logging.getLogger(__name__)
-
-# Identifiants en clair -> clés pseudonymes
-ID_COLUMNS = {"account_id": "account_key", "name_orig": "orig_key", "name_dest": "dest_key"}
-ID_KINDS = {"account_id": "account", "name_orig": "paysim_orig", "name_dest": "paysim_dest"}
-
-SILVER_COLUMNS = [
-    "transaction_id",
-    "event_ts",
-    "event_date",
-    "step",
-    "type",
-    "amount",
-    "account_key",
-    "orig_key",
-    "dest_key",
-    "dest_is_merchant",
-    "old_balance_orig",
-    "new_balance_orig",
-    "old_balance_dest",
-    "new_balance_dest",
-    "is_fraud",
-    "is_flagged_fraud",
-    "channel",
-    "location",
-    "_source",
-    "_silver_ts",
-]
 
 
 @dataclass(frozen=True)
@@ -70,42 +44,12 @@ class SilverPaths:
 
     @classmethod
     def from_settings(cls, settings: Settings) -> SilverPaths:
+        """Chemins issus de la configuration (LAKEHOUSE_ROOT)."""
         return cls(
             transactions=settings.table_path("silver", "transactions"),
             quarantine=settings.table_path("silver", "quarantine"),
             id_map=settings.table_path("silver_restricted", "id_map"),
         )
-
-
-@dataclass(frozen=True)
-class SilverOutput:
-    """Résultat de process() : lignes Silver, quarantaine et correspondances d'identifiants."""
-
-    transactions: DataFrame
-    quarantine: DataFrame
-    id_map: DataFrame
-
-
-def process(df: DataFrame, salt: str) -> SilverOutput:
-    """Traitement Silver commun au batch et au streaming (aucune autre implémentation)."""
-    valid, rejected = rules.transform_transactions(df)
-    valid = valid.withColumn("dest_is_merchant", F.col("name_dest").startswith("M"))
-    id_map = rules.union_sources(
-        *[pii.id_map(valid, col, ID_KINDS[col], salt) for col in ID_COLUMNS]
-    ).distinct()
-    silver = (
-        pii.pseudonymize(valid, ID_COLUMNS, salt)
-        .withColumn("event_date", F.to_date("event_ts"))
-        .withColumn("_silver_ts", F.current_timestamp())
-        .select(*SILVER_COLUMNS)
-    )
-    # La quarantaine est aussi pseudonymisée : aucun identifiant en clair dans silver/.
-    quarantine = (
-        pii.pseudonymize(rejected, ID_COLUMNS, salt)
-        .withColumn("event_ts", F.col("event_ts").cast("string"))
-        .withColumn("_silver_ts", F.current_timestamp())
-    )
-    return SilverOutput(silver, quarantine, id_map)
 
 
 # ------------------------------------------------------------------- batch

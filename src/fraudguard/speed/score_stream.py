@@ -1,7 +1,7 @@
 """Couche speed : scoring temps réel du topic `transactions`.
 
 Pour chaque micro-batch (foreachBatch) :
-1. règles (common/rules.py) et pseudonymisation via silver.transactions.process() ;
+1. règles (common/rules.py) et pseudonymisation via common/silver.process() ;
 2. features (common/features.py) avec l'historique récent de silver.transactions ;
 3. scoring par le modèle `models:/fraudguard-model@champion`, rechargé si l'alias change ;
 4. règles métier (common/business_rules.py) -> décision APPROVE / REVIEW / BLOCK ;
@@ -32,11 +32,11 @@ from fraudguard.common.features import (
 )
 from fraudguard.common.logging_utils import setup_logging
 from fraudguard.common.rules import parse_kafka_transactions
+from fraudguard.common.silver import process
 from fraudguard.common.spark_session import get_spark
 from fraudguard.ml.explain import build_explainer
 from fraudguard.ml.registry import configure_mlflow
 from fraudguard.ml.scoring import champion_version, load_champion, merge_scores, score
-from fraudguard.silver.transactions import process
 
 logger = logging.getLogger(__name__)
 

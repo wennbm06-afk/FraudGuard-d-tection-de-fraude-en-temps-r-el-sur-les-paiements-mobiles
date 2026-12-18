@@ -2,6 +2,10 @@
 
 Le lien client <-> transaction passe par la clé pseudonymisée du compte : la clé de chaque compte
 client est recalculée (SHA-256 salé) et mise en cache quelques minutes.
+
+Chaque notification est aussi envoyée en push sur les appareils abonnés (services/push.py).
+Une notification portant `action = 'CONFIRM'` demande au titulaire « Est-ce bien vous ? »
+(opération retenue ou bloquée) : sa réponse est versée au dossier d'enquête (services/cases.py).
 """
 
 from __future__ import annotations
@@ -12,6 +16,7 @@ from typing import Any
 
 import psycopg
 
+from fraudguard.api.services import push
 from fraudguard.common.config import get_pii_salt
 
 _CACHE: dict[str, Any] = {"at": 0.0, "keys": {}}
@@ -22,13 +27,30 @@ DECISION_MESSAGES = {
     "REVIEW": (
         "warning",
         "Opération en vérification",
-        "Par sécurité, votre {type} de {amount} MAD est en cours de vérification par notre équipe.",
+        "Par sécurité, votre {type} de {amount} MAD est en cours de vérification par notre équipe. "
+        "Est-ce bien vous ?",
     ),
     "BLOCK": (
         "danger",
         "Opération bloquée",
-        "Votre {type} de {amount} MAD a été bloquée. Si vous n'en êtes pas l'auteur, contactez "
-        "votre agence.",
+        "Votre {type} de {amount} MAD a été bloquée. Est-ce bien vous ? Votre réponse aide notre "
+        "équipe à traiter l'opération.",
+    ),
+}
+# Décisions pour lesquelles on demande au titulaire de confirmer qu'il est l'auteur
+CONFIRM_DECISIONS = ("REVIEW", "BLOCK")
+CLIENT_ANSWER_MESSAGES = {
+    "YES": (
+        "info",
+        "Merci pour votre confirmation",
+        "Votre réponse a été transmise à notre équipe, qui finalise la vérification de votre "
+        "{type} de {amount} MAD.",
+    ),
+    "NO": (
+        "danger",
+        "Opération signalée",
+        "Merci : votre {type} de {amount} MAD est signalée comme frauduleuse et traitée en "
+        "priorité. Votre conseiller va vous contacter pour sécuriser votre compte.",
     ),
 }
 CASE_MESSAGES = {
@@ -77,18 +99,18 @@ def notify(
     username: str,
     template: tuple[str, str, str],
     tx: dict[str, Any],
+    action: str | None = None,
 ) -> None:
-    """Crée une notification à partir d'un modèle (niveau, titre, corps)."""
+    """Crée une notification à partir d'un modèle (niveau, titre, corps) et l'envoie en push.
+
+    `action` : 'CONFIRM' pour demander au titulaire s'il est l'auteur de l'opération.
+    """
     level, title, body = template
     amount = f"{float(tx.get('amount') or 0):,.2f}".replace(",", " ").replace(".", ",")
+    text = body.format(type=TYPE_FR.get(tx.get("type"), "opération"), amount=amount)
     conn.execute(
-        """INSERT INTO notifications (username, level, title, body, transaction_id)
-           VALUES (%s, %s, %s, %s, %s)""",
-        (
-            username,
-            level,
-            title,
-            body.format(type=TYPE_FR.get(tx.get("type"), "opération"), amount=amount),
-            tx.get("transaction_id"),
-        ),
+        """INSERT INTO notifications (username, level, title, body, transaction_id, action)
+           VALUES (%s, %s, %s, %s, %s, %s)""",
+        (username, level, title, text, tx.get("transaction_id"), action),
     )
+    push.send(conn, username, title, text, tag=tx.get("transaction_id"))

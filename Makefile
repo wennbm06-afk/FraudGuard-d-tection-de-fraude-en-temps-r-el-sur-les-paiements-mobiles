@@ -4,7 +4,7 @@ VENV   := .venv
 BIN    := $(VENV)/bin
 COMPOSE := docker compose --env-file .env
 
-.PHONY: help setup env up-core up-ui check up-ml up-orch up-viz up-gov down ps test lint format clean
+.PHONY: help setup env up-core up-ui check up-ml up-orch up-viz up-gov up-app api vapid-key down ps test lint format clean
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -38,8 +38,17 @@ up-viz: env ## Superset, Prometheus, Grafana
 up-gov: env ## OpenMetadata (à lancer SEUL : arrêter les autres profils avant)
 	$(COMPOSE) --profile gov up -d
 
+up-app: env ## Application (API + PWA) en conteneur, port 8070
+	$(COMPOSE) --profile core --profile app up -d
+
+api: ## Application (API + PWA) en local : http://localhost:8070
+	$(BIN)/python -m fraudguard.api --host 0.0.0.0
+
+vapid-key: ## Génère la clé VAPID des notifications push (à copier dans .env)
+	$(BIN)/python -m fraudguard.api.services.push
+
 down: ## Arrête tous les profils
-	$(COMPOSE) --profile core --profile ui --profile ml --profile orchestration --profile viz --profile gov down
+	$(COMPOSE) --profile core --profile ui --profile ml --profile orchestration --profile viz --profile gov --profile app down
 
 ps: ## État des conteneurs
 	$(COMPOSE) ps

@@ -98,3 +98,12 @@ tbody tr.click:hover { background: var(--accent-soft); }
 .rule-params { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
 .rule-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
+
+/* Sécurité : passkeys, « Est-ce bien vous ? », réponse du client dans le dossier */
+.passkeys { display: grid; gap: 8px; margin-bottom: 10px; }
+.passkey-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.confirm-ask { margin-top: 8px; }
+.confirm-card { border-color: var(--warn); }
+.client-answer { padding: 8px 10px; border-radius: 8px; margin-bottom: 10px; }
+.client-answer.yes { background: var(--ok-soft); }
+.client-answer.no { background: var(--danger-soft); color: var(--danger); }

@@ -115,7 +115,12 @@ Comptes de démonstration définis dans `.env` (`APP_ADMIN_*`, `APP_ANALYST_*`, 
 - **Administrateur** : règles métier, utilisateurs (verrouillage, 2FA), journal d'audit, supervision.
 - **Analyste** : tableau de bord temps réel, dossiers d'enquête, historique filtrable + export CSV, fiche
   transaction expliquée, comptes à risque, listes noire/blanche, cube OLAP, modèle, rapport imprimable.
-- **Client** (PWA installable sur téléphone) : paiement avec verdict en direct, historique, notifications.
+- **Client** (PWA installable sur téléphone) : paiement avec verdict en direct, historique, notifications
+  (aussi en push), « Est-ce bien vous ? » sur les opérations retenues ou bloquées.
+- **Tous** : connexion par passkey (empreinte, Face ID, Windows Hello) en plus du mot de passe + TOTP.
+
+Push : `python -m fraudguard.api.services.push` génère `VAPID_PRIVATE_KEY` à copier dans `.env`. Passkeys et push
+exigent HTTPS ou `localhost` : ouvrir **http://localhost:8070** sur le PC.
 
 Détails : [docs/application.md](docs/application.md) · démonstration : [docs/scenario_demo.md](docs/scenario_demo.md).
 
@@ -132,19 +137,25 @@ Détails : [docs/application.md](docs/application.md) · démonstration : [docs/
 
 ## Arborescence
 ```
-docker-compose.yml   .env.example   Makefile   pyproject.toml
-docker/              configs des services (postgres, connect, prometheus, grafana, airflow)
+docker-compose.yml   .env.example   Makefile (Linux/WSL)   tasks.ps1 (Windows)   pyproject.toml
+docker/              configs des services (postgres, connect, prometheus, grafana, airflow, mlflow, app, minio)
+scripts/             vérification de l'infrastructure, politiques MinIO, installation WSL
 src/fraudguard/
-  common/            config, spark_session, schemas, rules, features, pii (logique partagée batch/speed)
-  ingestion/         générateur clients, producteur Kafka, Debezium, Bronze
-  silver/ gold/ ml/ speed/
-  api/               backend FastAPI + interface web/PWA (static/)
+  common/            logique partagée batch/speed (règle d'or) : config, spark_session, schemas,
+                     rules (nettoyage), silver (process), pii, features, business_rules
+  ingestion/         générateur clients, producteur Kafka, Debezium, Bronze (batch, flux, CDC)
+  silver/            transactions (batch + flux), CDC clients/comptes, Great Expectations
+  gold/              features, cube, KPI, réconciliation MERGE, export vers PostgreSQL, maintenance
+  ml/                entraînement, registre MLflow (@champion), scoring, explicabilité, rétroaction
+  speed/             scoring temps réel (Spark Structured Streaming)
   governance/        effacement RGPD
-quality/             suites Great Expectations
-dags/                DAG Airflow
-notebooks/           exploration (pas de logique métier)
-tests/               pytest
-docs/                architecture, dictionnaire de données, fiche TP, registre RGPD
+  api/               backend FastAPI : core/ (sécurité) · db/ (schéma) · services/ · routers/
+frontend/            interface web + PWA mobile (HTML/CSS/JS sans framework, service worker)
+quality/gx/          suites Great Expectations
+dags/                DAG Airflow (nightly, maintenance)
+notebooks/           exploration et démonstration (pas de logique métier)
+tests/               pytest (SparkSession locale en fixture)
+docs/                architecture, dictionnaire de données, application, fiche TP, registre RGPD, limites
 data/raw/            PaySim (gitignoré)
 ```
 
@@ -164,6 +175,7 @@ data/raw/            PaySim (gitignoré)
 | 10 | Dashboards et supervision | ✅ Grafana (9 panneaux), Superset sur `analytics`, écran Supervision |
 | 11 | Gouvernance et RGPD | ✅ registre, effacement, politiques MinIO, audit, 2FA |
 | 12 | Livrables + application | ✅ application web/mobile, docs ; vérification sur PaySim complet à faire |
+| 12 bis | Sécurité client | ✅ passkeys (WebAuthn), notifications push (VAPID), « Est-ce bien vous ? » ; testés sans navigateur, à vérifier sur téléphone en HTTPS |
 
 ## Configuration
 Toute la configuration passe par des variables d'environnement (voir [.env.example](.env.example)),

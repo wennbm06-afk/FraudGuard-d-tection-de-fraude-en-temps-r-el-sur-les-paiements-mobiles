@@ -9,6 +9,10 @@
   `case_events` : la chronologie complète est affichée dans la fiche transaction.
 - Un commentaire est obligatoire pour clôturer ; le client est alors notifié.
 - Les verdicts des analystes servent d'étiquettes au réentraînement (`ml.feedback`).
+- Le titulaire répond à « Est-ce bien vous ? » depuis l'application (événement `CLIENT`) :
+  « non » passe le dossier en priorité haute ; « oui » est une information pour l'analyste,
+  qui garde la décision (un fraudeur en possession du téléphone pourrait répondre « oui ») :
+  `client_verified` indique si la réponse a été signée par passkey (biométrie).
 """
 
 from __future__ import annotations
@@ -20,10 +24,16 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from fraudguard.api.core.deps import User, rows
-from fraudguard.api.services.notifications import CASE_MESSAGES, client_for_key, notify
+from fraudguard.api.services.notifications import (
+    CASE_MESSAGES,
+    CLIENT_ANSWER_MESSAGES,
+    client_for_key,
+    notify,
+)
 
 CASE_STATUSES = ("NEW", "IN_PROGRESS", "CONFIRMED_FRAUD", "FALSE_POSITIVE")
 CLOSED = ("CONFIRMED_FRAUD", "FALSE_POSITIVE")
+CLIENT_ANSWERS = ("YES", "NO")
 
 _OPEN = """INSERT INTO cases (transaction_id, priority) VALUES (%s, %s)
            ON CONFLICT (transaction_id) DO NOTHING"""
@@ -128,3 +138,49 @@ def _notify_owner(conn: psycopg.Connection, transaction_id: str, status: str) ->
     owner = client_for_key(conn, tx[0]["account_key"]) if tx else None
     if owner:
         notify(conn, owner, CASE_MESSAGES[status], tx[0])
+
+
+def record_client_answer(
+    conn: psycopg.Connection,
+    username: str,
+    tx: dict[str, Any],
+    answer: str,
+    verified: bool,
+) -> dict[str, Any]:
+    """Verse au dossier la réponse du titulaire (sans commit : géré par l'appelant).
+
+    409 si le dossier est clos ou si le client a déjà répondu (une seule réponse, non modifiable).
+    """
+    if answer not in CLIENT_ANSWERS:
+        raise HTTPException(422, "Réponse attendue : YES ou NO")
+    transaction_id = tx["transaction_id"]
+    open_case(conn, transaction_id, "MEDIUM")  # dossier absent (rejeu) : ouvert ici
+    case = conn.execute(
+        "SELECT status, priority, client_answer FROM cases WHERE transaction_id = %s FOR UPDATE",
+        (transaction_id,),
+    ).fetchone()
+    if case["client_answer"] or case["status"] in CLOSED:
+        raise HTTPException(409, "Cette opération a déjà été traitée")
+    priority = "HIGH" if answer == "NO" else case["priority"]
+    conn.execute(
+        """UPDATE cases SET client_answer = %s, client_verified = %s, client_answered_at = now(),
+                  priority = %s, updated_at = now()
+           WHERE transaction_id = %s""",
+        (answer, verified, priority, transaction_id),
+    )
+    proof = "vérifiée par passkey (biométrie)" if verified else "sans vérification biométrique"
+    comment = (
+        f"Le titulaire confirme être l'auteur de l'opération ({proof})"
+        if answer == "YES"
+        else f"Le titulaire déclare ne pas être l'auteur de l'opération ({proof})"
+    )
+    if priority != case["priority"]:
+        comment += f" : priorité {case['priority']} → {priority}"
+    log_event(conn, transaction_id, username, "CLIENT", None, answer, comment)
+    conn.execute(
+        """UPDATE notifications SET read_at = coalesce(read_at, now())
+           WHERE username = %s AND transaction_id = %s AND action = 'CONFIRM'""",
+        (username, transaction_id),
+    )
+    notify(conn, username, CLIENT_ANSWER_MESSAGES[answer], tx)
+    return {"answer": answer, "verified": verified, "priority": priority}

@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS case_events (
     transaction_id TEXT NOT NULL REFERENCES cases (transaction_id) ON DELETE CASCADE,
     ts             TIMESTAMPTZ NOT NULL DEFAULT now(),
     username       TEXT NOT NULL,
-    event          TEXT NOT NULL CHECK (event IN ('OPENED', 'STATUS', 'ASSIGN', 'COMMENT')),
+    event          TEXT NOT NULL,
     from_value     TEXT,
     to_value       TEXT,
     comment        TEXT
@@ -101,6 +101,34 @@ CREATE TABLE IF NOT EXISTS notifications (
     read_at        TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS notifications_user ON notifications (username, ts DESC);
+
+-- Passkeys (WebAuthn) : connexion et validation par empreinte, Face ID, Windows Hello…
+CREATE TABLE IF NOT EXISTS passkeys (
+    id            BIGSERIAL PRIMARY KEY,
+    username      TEXT NOT NULL REFERENCES users (username) ON DELETE CASCADE,
+    credential_id TEXT UNIQUE NOT NULL,
+    public_key    BYTEA NOT NULL,
+    sign_count    BIGINT NOT NULL DEFAULT 0,
+    device        TEXT,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_used     TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS webauthn_challenges (
+    id         TEXT PRIMARY KEY,
+    username   TEXT,
+    purpose    TEXT NOT NULL,
+    challenge  BYTEA NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL
+);
+
+-- Abonnements aux notifications push (Web Push, un par appareil)
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    endpoint   TEXT PRIMARY KEY,
+    username   TEXT NOT NULL REFERENCES users (username) ON DELETE CASCADE,
+    p256dh     TEXT NOT NULL,
+    auth       TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 """
 
 # Anciennes versions des tables temps réel (avant les règles métier) : colonnes ajoutées.
@@ -124,6 +152,15 @@ MIGRATIONS = [
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret TEXT",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled BOOLEAN NOT NULL DEFAULT FALSE",
+    # Confirmation par le titulaire (« Est-ce bien vous ? ») : réponse, biométrie, chronologie
+    "ALTER TABLE cases ADD COLUMN IF NOT EXISTS client_answer TEXT",
+    "ALTER TABLE cases ADD COLUMN IF NOT EXISTS client_verified BOOLEAN",
+    "ALTER TABLE cases ADD COLUMN IF NOT EXISTS client_answered_at TIMESTAMPTZ",
+    "ALTER TABLE notifications ADD COLUMN IF NOT EXISTS action TEXT",
+    "ALTER TABLE case_events DROP CONSTRAINT IF EXISTS case_events_event_check",
+    """ALTER TABLE case_events ADD CONSTRAINT case_events_event_check
+       CHECK (event IN ('OPENED', 'STATUS', 'ASSIGN', 'COMMENT', 'CLIENT'))""",
+    "DELETE FROM webauthn_challenges WHERE expires_at < now()",
 ]
 
 HISTORY_COLUMNS = (

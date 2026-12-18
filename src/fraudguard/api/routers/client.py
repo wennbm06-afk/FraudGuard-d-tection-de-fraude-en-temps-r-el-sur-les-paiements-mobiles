@@ -4,6 +4,9 @@ Le client ne voit que SES opérations et leur statut ; ni le score ni les règle
 lui sont exposés (ils renseigneraient un fraudeur sur les seuils). La clé pseudonymisée de
 son compte est recalculée côté serveur (SHA-256 salé, même calcul que Silver) à partir du
 compte rattaché à son profil.
+
+« Est-ce bien vous ? » : pour une opération retenue ou bloquée, le client répond oui ou non ;
+s'il a une passkey, le « oui » doit être signé par biométrie (WebAuthn) sur son appareil.
 """
 
 from __future__ import annotations
@@ -12,8 +15,12 @@ from typing import Any, Literal
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 
 from fraudguard.api.core.deps import CLIENT, User, audit, db, rows
+from fraudguard.api.services import passkeys
+from fraudguard.api.services.cases import CLOSED, record_client_answer
+from fraudguard.api.services.notifications import CONFIRM_DECISIONS
 from fraudguard.api.services.payments import PaymentIn, account_key, publish_payment, status_label
 from fraudguard.common.config import Settings
 
@@ -128,10 +135,13 @@ def payment_status(
 def my_notifications(
     user: User = Depends(CLIENT), conn: psycopg.Connection = Depends(db)
 ) -> dict[str, Any]:
-    """50 dernières notifications et nombre de non lues."""
+    """50 dernières notifications et nombre de non lues (`pending` : confirmation attendue)."""
     items = rows(
         conn,
-        "SELECT * FROM notifications WHERE username = %s ORDER BY ts DESC LIMIT 50",
+        """SELECT n.*, (n.action = 'CONFIRM' AND c.client_answer IS NULL
+                        AND coalesce(c.status, 'NEW') IN ('NEW', 'IN_PROGRESS')) AS pending
+           FROM notifications n LEFT JOIN cases c USING (transaction_id)
+           WHERE n.username = %s ORDER BY n.ts DESC LIMIT 50""",
         (user.username,),
     )
     return {"unread": sum(1 for n in items if n["read_at"] is None), "items": items}
@@ -148,3 +158,81 @@ def read_notifications(
     )
     conn.commit()
     return {"ok": True}
+
+
+# --------------------------------------------------------------------------- « Est-ce bien vous ? »
+class ConfirmIn(BaseModel):
+    """Réponse du titulaire ; `credential` : signature WebAuthn (obligatoire pour « oui » si le
+    client a une passkey)."""
+
+    answer: Literal["YES", "NO"]
+    challenge_id: str | None = Field(default=None, max_length=64)
+    credential: dict[str, Any] | None = None
+
+
+def _my_pending_tx(conn: psycopg.Connection, user: User, transaction_id: str) -> dict[str, Any]:
+    """Opération du client en attente de confirmation (404 / 409 sinon)."""
+    found = rows(
+        conn,
+        """SELECT h.transaction_id, h.type, h.amount, h.decision, h.event_ts,
+                  c.status, c.client_answer
+           FROM transactions_history h LEFT JOIN cases c USING (transaction_id)
+           WHERE h.transaction_id = %s AND h.account_key = %s""",
+        (transaction_id, account_key(user.account_id)),
+    )
+    if not found:
+        raise HTTPException(404, "Opération introuvable")
+    tx = found[0]
+    if tx["decision"] not in CONFIRM_DECISIONS or tx["client_answer"] or tx["status"] in CLOSED:
+        raise HTTPException(409, "Aucune confirmation n'est attendue pour cette opération")
+    return tx
+
+
+@router.post("/transactions/{transaction_id}/confirm/options")
+def confirm_options(
+    transaction_id: str,
+    request: Request,
+    user: User = Depends(CLIENT),
+    conn: psycopg.Connection = Depends(db),
+) -> dict[str, Any]:
+    """Défi biométrique lié à cette opération (`passkey: false` si le client n'en a aucune)."""
+    _my_pending_tx(conn, user, transaction_id)
+    if not passkeys.has_passkey(conn, user.username):
+        return {"passkey": False}
+    options = passkeys.authentication_options(
+        conn, request, f"confirm:{transaction_id}", user.username
+    )
+    conn.commit()
+    return {"passkey": True, **options}
+
+
+@router.post("/transactions/{transaction_id}/confirm")
+def confirm(
+    transaction_id: str,
+    body: ConfirmIn,
+    request: Request,
+    user: User = Depends(CLIENT),
+    conn: psycopg.Connection = Depends(db),
+) -> dict[str, Any]:
+    """Enregistre la réponse « oui, c'est moi » / « non, ce n'est pas moi » dans le dossier."""
+    tx = _my_pending_tx(conn, user, transaction_id)
+    verified = False
+    if body.credential and body.challenge_id:
+        passkeys.verify_assertion(
+            conn,
+            request,
+            body.challenge_id,
+            f"confirm:{transaction_id}",
+            body.credential,
+            username=user.username,
+        )
+        verified = True
+    elif body.answer == "YES" and passkeys.has_passkey(conn, user.username):
+        raise HTTPException(403, "Validation biométrique requise pour confirmer")
+    result = record_client_answer(conn, user.username, tx, body.answer, verified)
+    audit(conn, user, "CLIENT_CONFIRMATION", transaction_id, result, request)
+    conn.commit()
+    hub = getattr(request.app.state, "hub", None)
+    if hub:
+        hub.publish({"kind": "client", "transaction_id": transaction_id, **result})
+    return result

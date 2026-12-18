@@ -8,8 +8,8 @@ import psycopg
 from fastapi import APIRouter, Depends, Query, Request
 
 from fraudguard.api.core.deps import STAFF, User, audit, db, rows
-from fraudguard.api.routers.transactions import transaction_detail
 from fraudguard.api.services.cases import CaseUpdate, update_case
+from fraudguard.api.services.transactions import transaction_detail
 
 router = APIRouter(prefix="/api", tags=["dossiers d'enquête"])
 

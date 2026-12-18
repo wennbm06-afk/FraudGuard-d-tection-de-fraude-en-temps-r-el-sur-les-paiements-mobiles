@@ -37,6 +37,8 @@ from fraudguard.api.routers import (
     cases,
     client,
     dashboard,
+    passkeys,
+    push,
     reports,
     system,
     transactions,
@@ -53,6 +55,8 @@ FRONTEND_DIR = Path(os.getenv("FRONTEND_DIR", Path(__file__).resolve().parents[3
 
 ROUTERS = (
     auth,
+    passkeys,
+    push,
     dashboard,
     transactions,
     cases,
@@ -92,11 +96,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="FraudGuard API",
-    version="2.1.0",
+    version="2.2.0",
     description=(
         "Détection de fraude en temps réel : décisions (modèle ML + règles métier), dossiers "
         "d'enquête, historique, administration. Authentification : `POST /api/auth/login`, "
-        "puis en-tête `Authorization: Bearer <jeton>`."
+        "puis en-tête `Authorization: Bearer <jeton>` ; connexion par passkey : "
+        "`POST /api/auth/passkeys/login`."
     ),
     lifespan=lifespan,
 )

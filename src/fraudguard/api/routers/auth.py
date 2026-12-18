@@ -1,9 +1,8 @@
 """Authentification : connexion (verrouillage après échecs, double authentification TOTP),
-profil courant, changement de mot de passe, activation de la 2FA."""
+profil courant, changement de mot de passe, activation de la 2FA.
+Connexion par passkey (biométrie) : routers/passkeys.py."""
 
 from __future__ import annotations
-
-from typing import Any
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -13,13 +12,13 @@ from fraudguard.api.core.deps import User, audit, current_user, db
 from fraudguard.api.core.security import (
     LOCK_MINUTES,
     MAX_FAILED_LOGINS,
-    create_token,
     hash_password,
     new_totp_secret,
     otpauth_uri,
     verify_password,
     verify_totp,
 )
+from fraudguard.api.services.sessions import open_session, public_profile
 
 router = APIRouter(prefix="/api/auth", tags=["authentification"])
 
@@ -43,10 +42,6 @@ class CodeIn(BaseModel):
     """Code TOTP à 6 chiffres."""
 
     code: str = Field(min_length=6, max_length=10)
-
-
-def _public(user: dict[str, Any]) -> dict[str, Any]:
-    return {k: user.get(k) for k in ("username", "full_name", "role", "account_id", "totp_enabled")}
 
 
 @router.post("/login")
@@ -81,22 +76,14 @@ def login(body: LoginIn, request: Request, conn: psycopg.Connection = Depends(db
             audit(conn, None, "LOGIN_OTP_FAILED", body.username, request=request)
             conn.commit()
             raise HTTPException(401, "Code de vérification incorrect")
-    conn.execute(
-        """UPDATE users SET last_login = now(), failed_attempts = 0, locked_until = NULL
-           WHERE id = %s""",
-        (user["id"],),
-    )
-    me = User(user["username"], user["role"], user["full_name"], user["account_id"])
-    audit(conn, me, "LOGIN", details={"2fa": bool(user["totp_enabled"])}, request=request)
-    conn.commit()
-    return {"token": create_token(user["username"], user["role"]), "user": _public(user)}
+    return open_session(conn, user, request, {"2fa": bool(user["totp_enabled"])})
 
 
 @router.get("/me")
 def me(user: User = Depends(current_user), conn: psycopg.Connection = Depends(db)) -> dict:
     """Profil de l'utilisateur connecté."""
     row = conn.execute("SELECT * FROM users WHERE username = %s", (user.username,)).fetchone()
-    return _public(row)
+    return public_profile(conn, row)
 
 
 @router.post("/password")

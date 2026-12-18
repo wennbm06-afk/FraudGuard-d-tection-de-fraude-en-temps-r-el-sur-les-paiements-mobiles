@@ -3,7 +3,9 @@
 Un thread lit `fraud_scores_live` (groupe `fraudguard-api`) :
 - chaque score est inséré dans `live_scores` (historique et verdict de l'écran de paiement) ;
 - une décision REVIEW ou BLOCK crée une alerte, ouvre un dossier d'enquête (`cases`, priorité
-  haute si BLOCK) et est poussée aux clients connectés au flux SSE.
+  haute si BLOCK) et est poussée aux clients connectés au flux SSE ;
+- le titulaire du compte est notifié (application + push) ; pour REVIEW et BLOCK, on lui demande
+  « Est-ce bien vous ? ».
 Insertions idempotentes (ON CONFLICT DO NOTHING) : une relecture du topic ne crée aucun doublon.
 """
 
@@ -19,7 +21,12 @@ import psycopg
 from confluent_kafka import Consumer, KafkaError
 
 from fraudguard.api.services.cases import open_case_for_decision
-from fraudguard.api.services.notifications import DECISION_MESSAGES, client_for_key, notify
+from fraudguard.api.services.notifications import (
+    CONFIRM_DECISIONS,
+    DECISION_MESSAGES,
+    client_for_key,
+    notify,
+)
 from fraudguard.common.config import Settings
 
 logger = logging.getLogger(__name__)
@@ -117,7 +124,8 @@ class ScoreConsumer(threading.Thread):
             conn.execute(INSERT_SCORE, row)
             owner = client_for_key(conn, row.get("account_key"))
             if owner and row.get("decision") in DECISION_MESSAGES:
-                notify(conn, owner, DECISION_MESSAGES[row["decision"]], row)
+                action = "CONFIRM" if row["decision"] in CONFIRM_DECISIONS else None
+                notify(conn, owner, DECISION_MESSAGES[row["decision"]], row, action)
             if row.get("decision") in ("REVIEW", "BLOCK"):
                 conn.execute(INSERT_ALERT, row)
                 open_case_for_decision(conn, row)

@@ -9,7 +9,7 @@
 param(
     [Parameter(Position = 0)]
     [ValidateSet('help', 'setup', 'env', 'up-core', 'up-ui', 'check', 'up-ml', 'up-orch', 'up-viz', 'up-gov',
-                 'down', 'ps', 'test', 'lint', 'format', 'clean')]
+                 'up-app', 'api', 'vapid-key', 'down', 'ps', 'test', 'lint', 'format', 'clean')]
     [string]$Task = 'help'
 )
 
@@ -21,7 +21,7 @@ $Bin = Join-Path $Venv 'Scripts'
 $Py = Join-Path $Bin 'python.exe'
 $Compose = @('compose', '--env-file', '.env')
 $AllProfiles = @('--profile', 'core', '--profile', 'ui', '--profile', 'ml', '--profile', 'orchestration',
-                 '--profile', 'viz', '--profile', 'gov')
+                 '--profile', 'viz', '--profile', 'gov', '--profile', 'app')
 
 function Initialize-JavaHome {
     # Spark 3.5 exige Java 17 : on cherche un JDK 17 si JAVA_HOME ne pointe pas déjà dessus.
@@ -69,7 +69,7 @@ function New-EnvFile {
 switch ($Task) {
     'help' {
         Get-Help $PSCommandPath -Examples
-        Write-Host 'Tâches : setup env up-core up-ui check up-ml up-orch up-viz up-gov down ps test lint format clean'
+        Write-Host 'Tâches : setup env up-core up-ui check up-ml up-orch up-viz up-gov up-app api vapid-key down ps test lint format clean'
     }
     'setup' {
         New-EnvFile
@@ -91,6 +91,9 @@ switch ($Task) {
     'up-orch' { New-EnvFile; Invoke-Native 'docker' ($Compose + @('--profile', 'core', '--profile', 'orchestration', 'up', '-d')) }
     'up-viz' { New-EnvFile; Invoke-Native 'docker' ($Compose + @('--profile', 'core', '--profile', 'viz', 'up', '-d')) }
     'up-gov' { New-EnvFile; Invoke-Native 'docker' ($Compose + @('--profile', 'gov', 'up', '-d')) }
+    'up-app' { New-EnvFile; Invoke-Native 'docker' ($Compose + @('--profile', 'core', '--profile', 'app', 'up', '-d')) }
+    'api' { Invoke-Native $Py @('-m', 'fraudguard.api', '--host', '0.0.0.0') }  # http://localhost:8070
+    'vapid-key' { Invoke-Native $Py @('-m', 'fraudguard.api.services.push') }  # clé des notifications push
     'down' { Invoke-Native 'docker' ($Compose + $AllProfiles + @('down')) }
     'ps' { Invoke-Native 'docker' ($Compose + @('ps')) }
     'test' { Initialize-SparkEnv; Invoke-Native $Py @('-m', 'pytest') }

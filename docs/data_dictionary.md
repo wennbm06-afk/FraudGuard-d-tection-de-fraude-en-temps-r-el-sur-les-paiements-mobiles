@@ -161,3 +161,24 @@ Métriques Prometheus (`http://127.0.0.1:8000/metrics`, scrapées via `host.dock
 `python -m fraudguard.ingestion.paysim_sample --rows 300000` écrit `data/raw/paysim_sample.csv` au format
 PaySim. Ses distributions sont grossières : il sert à tester la chaîne quand le vrai CSV est absent, jamais
 à entraîner ou évaluer un modèle.
+
+## Base de service `analytics`
+Base PostgreSQL lue par l'API et Superset. **Aucune PII** : comptes et bénéficiaires sous forme de clés
+pseudonymisées, comme en Gold. Tables Gold exportées par `gold/serving.py` (remplacées à chaque export) :
+`kpi_daily`, `fraud_cube`, `fraud_scores`. Tables applicatives (`api/db/schema.py`, jamais écrasées) :
+
+| Table | Rôle | Colonnes principales |
+|---|---|---|
+| `live_scores` | tous les scores speed reçus de `fraud_scores_live` | `transaction_id` (PK), `account_key`, `dest_key`, `event_ts`, `type`, `amount`, `channel`, `location`, `score`, `decision` (`APPROVE`/`REVIEW`/`BLOCK`), `decision_reason`, `rule_hits`, `top_factors`, `model_version` |
+| `alerts` | décisions REVIEW / BLOCK | mêmes colonnes que `live_scores` |
+| `transactions_history` (vue) | historique consolidé | `fraud_scores` (batch, fait foi) ∪ `live_scores` absents du batch, + `score_source` |
+| `users` | comptes de l'application | `username`, `full_name`, `password_hash` (PBKDF2), `role` (`admin`/`analyst`/`client`), `account_id` (client), `active`, `failed_attempts`, `locked_until`, `totp_secret`, `totp_enabled` |
+| `passkeys` | passkeys WebAuthn | `username` (FK, cascade), `credential_id` (unique), `public_key` (COSE), `sign_count`, `device`, `created_at`, `last_used` |
+| `webauthn_challenges` | défis à usage unique (2 min) | `id`, `username`, `purpose` (`register`, `login`, `confirm:<transaction_id>`), `challenge`, `expires_at` |
+| `push_subscriptions` | un abonnement push par appareil | `endpoint` (PK), `username` (FK, cascade), `p256dh`, `auth` |
+| `cases` | dossiers d'enquête | `transaction_id` (PK), `status` (`NEW`/`IN_PROGRESS`/`CONFIRMED_FRAUD`/`FALSE_POSITIVE`), `priority`, `assignee`, `opened_at`, `closed_at`, `client_answer` (`YES`/`NO`), `client_verified`, `client_answered_at` |
+| `case_events` | chronologie des dossiers | `transaction_id` (FK), `ts`, `username`, `event` (`OPENED`/`STATUS`/`ASSIGN`/`COMMENT`/`CLIENT`), `from_value`, `to_value`, `comment` |
+| `notifications` | notifications des clients | `username`, `ts`, `level`, `title`, `body`, `transaction_id`, `action` (`CONFIRM` : « Est-ce bien vous ? »), `read_at` |
+| `audit_log` | journal d'audit | `ts`, `username`, `role`, `action`, `target`, `details` (JSON), `ip` |
+| `business_rules` | règles métier paramétrables | `code` (PK), `name`, `description`, `action` (`REVIEW`/`BLOCK`), `params` (JSON), `enabled`, `severity`, `updated_by`, `updated_at` |
+| `watchlists` | listes noire / blanche | `list_type` (`BLACK`/`WHITE`), `entity_type` (`ACCOUNT`/`BENEFICIARY`), `value_key` (clé pseudonymisée), `label` (masqué), `reason`, `created_by`, `expires_at` |

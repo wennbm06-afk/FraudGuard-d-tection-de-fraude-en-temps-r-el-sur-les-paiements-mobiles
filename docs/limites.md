@@ -45,4 +45,9 @@ Kafka (facteur 1), pas de reprise automatique hors des checkpoints Spark.
 - Pas de HTTPS ni de fournisseur d'identité (OIDC) : jetons HMAC signés, PBKDF2, TOTP, verrouillage, audit.
 - Secrets dans `.env` (non versionné) : en production, coffre (Vault) et rotation.
 - Effacement RGPD : suppression logique + `VACUUM` des fichiers Delta ; les sauvegardes externes ne sont pas traitées.
-- Application mobile en PWA : pas de notifications push natives ni de biométrie.
+- Application mobile en PWA : push (Web Push) et biométrie (passkeys) standard du Web, mais HTTPS obligatoire
+  hors `localhost` (reverse proxy non fourni) ; sur iPhone, le push exige l'installation sur l'écran d'accueil.
+- Le push part avant la validation de la transaction SQL qui crée la notification : en cas d'échec rare de
+  celle-ci, une notification push peut ne pas avoir d'équivalent dans l'application.
+- Passkeys : attestation « none » (on ne vérifie pas le modèle d'authentificateur) ; suffisant pour un usage
+  grand public, une banque pourrait restreindre aux authentificateurs certifiés FIDO (métadonnées MDS).

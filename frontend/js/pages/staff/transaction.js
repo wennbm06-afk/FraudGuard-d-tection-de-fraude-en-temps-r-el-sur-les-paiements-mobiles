@@ -84,7 +84,7 @@ function caseCard(t) {
     .map((s) => `<option value="${s}" ${c?.status === s ? "selected" : ""}>${label(s)}</option>`).join("");
   const people = `<option value="">— non affecté —</option>`
     + analysts.map((a) => `<option value="${esc(a.username)}" ${c?.assignee === a.username ? "selected" : ""}>${esc(a.full_name)}</option>`).join("");
-  return `<div class="card"><h3>Dossier d'enquête ${c ? badge(c.status) : ""}</h3>
+  return `<div class="card"><h3>Dossier d'enquête ${c ? badge(c.status) : ""}</h3>${clientAnswer(c)}
     <form id="case-form">
       <div class="grid g2"><label>Statut<select name="status">${statuses}</select></label><label>Affecté à<select name="assignee">${people}</select></label></div>
       <label>Commentaire<textarea name="comment" placeholder="Constat, contact client, justification (obligatoire pour clôturer)"></textarea></label>
@@ -94,11 +94,23 @@ function caseCard(t) {
     </form></div>`;
 }
 
+/** Réponse du titulaire à « Est-ce bien vous ? » (information : la décision reste à l'analyste). */
+function clientAnswer(c) {
+  if (!c) return "";
+  if (!c.client_answer) {
+    return `<p class="small muted" style="margin-top:0">Client : confirmation demandée, pas encore de réponse.</p>`;
+  }
+  const yes = c.client_answer === "YES";
+  return `<div class="client-answer ${yes ? "yes" : "no"}"><b>${yes ? "Le client confirme être l'auteur" : "Le client déclare ne pas être l'auteur"}</b>
+    <div class="small">${c.client_verified ? "Réponse signée par passkey (biométrie sur son appareil)" : "Réponse sans vérification biométrique"} · ${dt(c.client_answered_at)}</div></div>`;
+}
+
 const EVENT_TEXT = {
   OPENED: (e) => `Dossier ouvert${e.comment ? ` — ${esc(e.comment)}` : ""}`,
   STATUS: (e) => `Statut : ${esc(label(e.from_value))} → <b>${esc(label(e.to_value))}</b>${e.comment ? `<br>« ${esc(e.comment)} »` : ""}`,
   ASSIGN: (e) => `Affectation : ${esc(e.from_value || "—")} → <b>${esc(e.to_value || "—")}</b>`,
   COMMENT: (e) => `« ${esc(e.comment)} »`,
+  CLIENT: (e) => `<b>Réponse du client : ${e.to_value === "YES" ? "« c'est moi »" : "« ce n'est pas moi »"}</b>${e.comment ? `<br>${esc(e.comment)}` : ""}`,
 };
 
 function timelineCard(t) {

@@ -26,6 +26,12 @@ export function connectStream(ctx) {
       refreshCaseCount();
     }
   });
+  stream.addEventListener("client", (ev) => { // réponse d'un titulaire à « Est-ce bien vous ? »
+    const c = JSON.parse(ev.data);
+    toast(c.answer === "NO" ? "Un client déclare ne pas être l'auteur d'une opération : priorité haute"
+      : `Un client confirme être l'auteur d'une opération${c.verified ? " (biométrie)" : ""}`);
+    refreshCaseCount();
+  });
 }
 
 export function closeStream() {

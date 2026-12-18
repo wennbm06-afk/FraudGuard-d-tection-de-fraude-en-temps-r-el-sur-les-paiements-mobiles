@@ -267,6 +267,10 @@ services:
       APP_CLIENT_USER: ${APP_CLIENT_USER:-client}
       APP_CLIENT_PASSWORD: ${APP_CLIENT_PASSWORD}
       APP_CLIENT_ACCOUNT: ${APP_CLIENT_ACCOUNT:-ACC-0000042}
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-}
+      WEBAUTHN_ORIGINS: ${WEBAUTHN_ORIGINS:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:securite@fraudguard.invalid}
       # métriques des jobs lancés sur l'hôte (Windows : host.docker.internal)
       SPEED_METRICS_URL: http://host.docker.internal:8001/metrics
       PRODUCER_METRICS_URL: http://host.docker.internal:8000/metrics
