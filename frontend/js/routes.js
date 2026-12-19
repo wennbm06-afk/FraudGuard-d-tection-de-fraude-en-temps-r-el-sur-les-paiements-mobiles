@@ -5,6 +5,7 @@ import * as adminRules from "./pages/admin/rules.js";
 import * as adminSupervision from "./pages/admin/supervision.js";
 import * as adminUsers from "./pages/admin/users.js";
 import * as clientAlerts from "./pages/client/alerts.js";
+import * as clientBills from "./pages/client/bills.js";
 import * as clientHistory from "./pages/client/history.js";
 import * as clientHome from "./pages/client/home.js";
 import * as clientPay from "./pages/client/pay.js";
@@ -47,6 +48,7 @@ export const ROUTES = {
   // Client (application mobile)
   home: { title: "Accueil", icon: "home", roles: CLIENT, view: clientHome.home },
   pay: { title: "Payer", icon: "pay", roles: CLIENT, view: clientPay.pay },
+  bills: { title: "Factures", icon: "bill", roles: CLIENT, view: clientBills.bills },
   myhistory: { title: "Historique", icon: "history", roles: CLIENT, view: clientHistory.history, path: "history" },
   notifications: { title: "Alertes", icon: "bell", roles: CLIENT, view: clientAlerts.alerts, count: true },
   profile: { title: "Profil", icon: "profile", roles: CLIENT, view: clientProfile.profile },

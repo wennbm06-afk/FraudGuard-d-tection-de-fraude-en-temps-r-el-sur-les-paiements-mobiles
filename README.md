@@ -68,6 +68,7 @@ Détails (choix, budget mémoire, image MinIO) : [docs/infrastructure.md](docs/i
 ## Base bank et CDC (étape 2)
 ```powershell
 .\.venv\Scripts\python -m fraudguard.ingestion.generate_customers          # 100 000 clients (idempotent)
+.\.venv\Scripts\python -m fraudguard.ingestion.generate_bills              # factures du mois à payer (idempotent)
 .\.venv\Scripts\python -m fraudguard.ingestion.register_debezium           # connecteur Debezium
 .\.venv\Scripts\python -m fraudguard.ingestion.generate_customers --updates --count 10 --interval 1
 # Vérifier qu'une mise à jour arrive dans Kafka comme événement op='u' :
@@ -115,7 +116,7 @@ Comptes initiaux définis dans `.env` (`APP_ADMIN_*`, `APP_ANALYST_*`, `APP_CLIE
 - **Administrateur** : règles métier, utilisateurs (verrouillage, 2FA), journal d'audit, supervision.
 - **Analyste** : tableau de bord temps réel, dossiers d'enquête, historique filtrable + export CSV, fiche
   transaction expliquée, comptes à risque, listes noire/blanche, cube OLAP, modèle, rapport imprimable.
-- **Client** (PWA installable sur téléphone) : paiement avec verdict en direct, historique, notifications
+- **Client** (PWA installable sur téléphone) : paiement et règlement des factures avec verdict en direct, historique, notifications
   (aussi en push), « Est-ce bien vous ? » sur les opérations retenues ou bloquées.
 - **Tous** : connexion par passkey (empreinte, Face ID, Windows Hello) en plus du mot de passe + TOTP.
 

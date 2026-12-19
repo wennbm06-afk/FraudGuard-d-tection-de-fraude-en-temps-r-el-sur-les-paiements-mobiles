@@ -8,9 +8,14 @@ import { bindConfirmButtons, confirmButtons } from "../../security.js";
 import { maskAccount, transactionList } from "./transaction-list.js";
 
 export async function home(view, ctx) {
-  const [acc, tx, notifs] = await Promise.all([
+  const [acc, tx, notifs, bills] = await Promise.all([
     api("/api/me/account"), api("/api/me/transactions", { query: { page_size: 5 } }), api("/api/me/notifications"),
+    api("/api/me/bills").catch(() => null),
   ]);
+  const billsCard = bills?.to_pay
+    ? `<div class="card" data-go="bills" style="cursor:pointer;border-color:var(--accent)"><b>${bills.to_pay} facture(s) à payer</b>
+        <div class="small muted">Total ${mad(bills.to_pay_amount)} · appuyez pour régler</div></div>`
+    : "";
   // Opérations retenues ou bloquées en attente de « Est-ce bien vous ? » : affichées en tête
   const pendingCards = notifs.items.filter((n) => n.pending).map((n) => `<div class="card confirm-card"><b>${esc(n.title)}</b>
     <div class="small">${esc(n.body)}</div>${confirmButtons(n.transaction_id)}</div>`).join("");
@@ -28,7 +33,7 @@ export async function home(view, ctx) {
     </div>
     <div class="quick"><button data-go="pay" data-type="PAYMENT">${icon("pay")}Payer</button>
       <button data-go="pay" data-type="TRANSFER">${icon("transfer")}Envoyer</button>
-      <button data-go="history">${icon("history")}Historique</button></div>
+      <button data-go="bills">${icon("bill")}Factures</button></div>${billsCard}
     <div class="card"><div class="card-head"><h2>Dernières opérations</h2><a href="/app/history" data-link class="small">Tout voir</a></div>${transactionList(tx.items)}</div>
     ${blockedWarning}`;
   $$("[data-go]", view).forEach((b) => b.addEventListener("click", () => ctx.go(b.dataset.go, { type: b.dataset.type })));

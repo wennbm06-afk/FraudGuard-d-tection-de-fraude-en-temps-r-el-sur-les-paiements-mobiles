@@ -151,6 +151,14 @@ décision reste à l'analyste, qui voit si la réponse a été signée par biom�
   le HTTPS (certificat d'entreprise) ne bloque pas l'envoi vers Google (FCM). Côté navigateur, l'abonnement
   échoue avec un message clair au bout de 20 s si le service push ne répond pas.
 
+## Factures (`bank.bills`)
+`python -m fraudguard.ingestion.generate_bills` crée les factures du mois (1 à 3 par compte actif : électricité,
+eau, internet, téléphonie, assurance), émises par des marchands de la base (catégories « factures » et « telecom »),
+de façon déterministe (graine + mois). Dans l'application client, « Payer » publie un paiement marchand dans Kafka :
+la facture passe « Paiement en cours », puis selon la décision de la couche speed « Payée » (APPROVE),
+« Paiement en vérification » (REVIEW) ou « Paiement refusé » (BLOCK, à régler de nouveau). Routes :
+`GET /api/me/bills`, `POST /api/me/bills/{id}/pay`.
+
 ## Application mobile Expo (`mobile/`)
 Coque Expo SDK 58 : une WebView plein écran qui charge l'interface servie par l'API. L'adresse vient de
 `EXPO_PUBLIC_FRAUDGUARD_URL`, sinon de l'hôte qui sert le bundle Expo (le PC) sur le port 8070. Les liens externes

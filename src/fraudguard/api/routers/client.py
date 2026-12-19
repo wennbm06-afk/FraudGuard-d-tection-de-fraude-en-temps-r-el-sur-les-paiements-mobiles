@@ -19,9 +19,16 @@ from pydantic import BaseModel, Field
 
 from fraudguard.api.core.deps import CLIENT, User, audit, db, rows
 from fraudguard.api.services import passkeys
+from fraudguard.api.services.bills import list_bills, pay_bill
 from fraudguard.api.services.cases import CLOSED, record_client_answer
 from fraudguard.api.services.notifications import CONFIRM_DECISIONS
-from fraudguard.api.services.payments import PaymentIn, account_key, publish_payment, status_label
+from fraudguard.api.services.payments import (
+    PaymentIn,
+    account_key,
+    publish_payment,
+    record_request,
+    status_label,
+)
 from fraudguard.common.config import Settings
 
 router = APIRouter(prefix="/api/me", tags=["client"])
@@ -116,26 +123,50 @@ def pay(
     result = publish_payment(
         request.app.state.producer, request.app.state.settings, user.account_id, body
     )
-    conn.execute(
-        """INSERT INTO payment_requests
-           (transaction_id, account_key, type, amount, channel, location, submitted_at)
-           VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (transaction_id) DO NOTHING""",
-        (
-            result["transaction_id"],
-            account_key(user.account_id),
-            body.type,
-            body.amount,
-            body.channel,
-            body.location,
-            result["submitted_at"],
-        ),
-    )
+    record_request(conn, user.account_id, body, result)
     audit(
         conn,
         user,
         "PAYMENT_SUBMITTED",
         result["transaction_id"],
         {"type": body.type, "amount": body.amount},
+        request,
+    )
+    conn.commit()
+    return result
+
+
+@router.get("/bills")
+def my_bills(
+    request: Request, user: User = Depends(CLIENT), conn: psycopg.Connection = Depends(db)
+) -> dict[str, Any]:
+    """Factures du client : à payer, en cours de paiement et dernières payées."""
+    items = list_bills(request.app.state.settings, conn, user.account_id)
+    unpaid = [b for b in items if b["status"] == "UNPAID"]
+    return {
+        "items": items,
+        "to_pay": len(unpaid),
+        "to_pay_amount": sum(b["amount"] for b in unpaid),
+    }
+
+
+@router.post("/bills/{bill_id}/pay", status_code=202)
+def pay_my_bill(
+    bill_id: str,
+    request: Request,
+    user: User = Depends(CLIENT),
+    conn: psycopg.Connection = Depends(db),
+) -> dict[str, Any]:
+    """Paie une facture (paiement marchand publié dans Kafka, décision de la couche speed)."""
+    result = pay_bill(
+        request.app.state.settings, request.app.state.producer, conn, user.account_id, bill_id
+    )
+    audit(
+        conn,
+        user,
+        "BILL_PAYMENT_SUBMITTED",
+        result["transaction_id"],
+        {"bill_id": bill_id, "amount": result["amount"]},
         request,
     )
     conn.commit()

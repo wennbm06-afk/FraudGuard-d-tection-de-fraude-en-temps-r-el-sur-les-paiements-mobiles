@@ -183,3 +183,14 @@ pseudonymisées, comme en Gold. Tables Gold exportées par `gold/serving.py` (re
 | `audit_log` | journal d'audit | `ts`, `username`, `role`, `action`, `target`, `details` (JSON), `ip` |
 | `business_rules` | règles métier paramétrables | `code` (PK), `name`, `description`, `action` (`REVIEW`/`BLOCK`), `params` (JSON), `enabled`, `severity`, `updated_by`, `updated_at` |
 | `watchlists` | listes noire / blanche | `list_type` (`BLACK`/`WHITE`), `entity_type` (`ACCOUNT`/`BENEFICIARY`), `value_key` (clé pseudonymisée), `label` (masqué), `reason`, `created_by`, `expires_at` |
+
+### Factures (`bank.bills`, hors CDC)
+| Colonne | Description |
+|---|---|
+| `bill_id` (PK) | `FAC-AAAAMM-nnnnnnn` |
+| `account_id` | compte débité (FK `accounts`, effacé en cascade avec le compte) |
+| `merchant_id` | émetteur de la facture (FK `merchants`, catégories `factures` / `telecom`) |
+| `service`, `reference`, `period` | type de service, référence client chez l'émetteur, mois facturé |
+| `amount`, `due_date` | montant (MAD) et échéance |
+| `status` | `UNPAID` → `PENDING` (paiement envoyé) → `PAID` (accepté) ; retour à `UNPAID` si bloqué |
+| `transaction_id`, `last_decision`, `paid_at` | paiement Kafka associé, dernière décision anti-fraude, date de paiement |

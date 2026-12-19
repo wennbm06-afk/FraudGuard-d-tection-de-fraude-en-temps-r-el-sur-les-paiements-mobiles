@@ -47,6 +47,24 @@ def status_label(row: dict[str, Any]) -> dict[str, Any]:
     return row
 
 
+def record_request(conn: Any, account_id: str, body: PaymentIn, result: dict[str, Any]) -> None:
+    """Trace le paiement envoyé (affiché « En cours d'analyse » jusqu'à la décision speed)."""
+    conn.execute(
+        """INSERT INTO payment_requests
+           (transaction_id, account_key, type, amount, channel, location, submitted_at)
+           VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (transaction_id) DO NOTHING""",
+        (
+            result["transaction_id"],
+            account_key(account_id),
+            body.type,
+            body.amount,
+            body.channel,
+            body.location,
+            result["submitted_at"],
+        ),
+    )
+
+
 def publish_payment(
     producer: Producer, settings: Settings, account_id: str, body: PaymentIn
 ) -> dict[str, Any]:
