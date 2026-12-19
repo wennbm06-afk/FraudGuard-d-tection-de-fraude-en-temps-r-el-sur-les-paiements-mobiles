@@ -9,7 +9,7 @@
 param(
     [Parameter(Position = 0)]
     [ValidateSet('help', 'setup', 'env', 'up-core', 'up-ui', 'check', 'up-ml', 'up-orch', 'up-viz', 'up-gov',
-                 'up-app', 'api', 'vapid-key', 'down', 'ps', 'test', 'lint', 'format', 'clean')]
+                 'up-app', 'api', 'mlflow-local', 'speed', 'expo', 'vapid-key', 'down', 'ps', 'test', 'lint', 'format', 'clean')]
     [string]$Task = 'help'
 )
 
@@ -69,7 +69,7 @@ function New-EnvFile {
 switch ($Task) {
     'help' {
         Get-Help $PSCommandPath -Examples
-        Write-Host 'Tâches : setup env up-core up-ui check up-ml up-orch up-viz up-gov up-app api vapid-key down ps test lint format clean'
+        Write-Host 'Tâches : setup env up-core up-ui check up-ml up-orch up-viz up-gov up-app api mlflow-local speed expo vapid-key down ps test lint format clean'
     }
     'setup' {
         New-EnvFile
@@ -93,6 +93,9 @@ switch ($Task) {
     'up-gov' { New-EnvFile; Invoke-Native 'docker' ($Compose + @('--profile', 'gov', 'up', '-d')) }
     'up-app' { New-EnvFile; Invoke-Native 'docker' ($Compose + @('--profile', 'core', '--profile', 'app', 'up', '-d')) }
     'api' { Invoke-Native $Py @('-m', 'fraudguard.api', '--host', '0.0.0.0') }  # http://localhost:8070
+    'mlflow-local' { Invoke-Native $Py @('scripts/mlflow_local.py') }  # MLflow sur l'hôte (repli du conteneur)
+    'speed' { Initialize-SparkEnv; Invoke-Native $Py @('-m', 'fraudguard.speed.score_stream') }  # scoring temps réel
+    'expo' { Push-Location mobile; try { Invoke-Native 'npx' @('expo', 'start', '--lan') } finally { Pop-Location } }
     'vapid-key' { Invoke-Native $Py @('-m', 'fraudguard.api.services.push') }  # clé des notifications push
     'down' { Invoke-Native 'docker' ($Compose + $AllProfiles + @('down')) }
     'ps' { Invoke-Native 'docker' ($Compose + @('ps')) }

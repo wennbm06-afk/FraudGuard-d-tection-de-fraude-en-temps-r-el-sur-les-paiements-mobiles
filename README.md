@@ -53,6 +53,20 @@ Après `setup`, remplacer dans `.env` toutes les valeurs `change-me` (sel `PII_S
 
 Le premier lancement de Spark télécharge les jars Delta (et, hors tests, Kafka et S3A) dans `~/.ivy2`.
 
+## Lancer l'application complète (Windows, 8 à 16 Go de RAM)
+Une fenêtre PowerShell par commande, dans cet ordre :
+```powershell
+.\tasks.ps1 up-core          # 1. PostgreSQL, Kafka, Kafka Connect/Debezium, MinIO
+.\tasks.ps1 up-ml            # 2. MLflow (conteneur) ; si l'image ne se construit pas : .\tasks.ps1 mlflow-local
+.\tasks.ps1 api              # 3. site + API : http://localhost:8070
+.\tasks.ps1 speed            # 4. scoring temps réel (décision des paiements, ~1 min de démarrage)
+.\tasks.ps1 expo             # 5. (optionnel) application mobile via Expo Go
+```
+Données (une fois, puis chaque nuit par Airflow) : `generate_customers`, `generate_bills`, puis la couche batch
+(`bronze_batch` → `silver.transactions --mode batch` → `silver.quality` → `gold.features` → `gold.cube` →
+`ml.train` → `gold.reconcile` → `gold.kpi` → `gold.serving`), détaillée dans les sections ci-dessous.
+Un paiement n'est décidé que si l'étape 4 tourne ; sinon il reste « En cours d'analyse ».
+
 ## Infrastructure (Docker Compose par profils)
 | Profil | Services | Ports hôte | `mem_limit` |
 |---|---|---|---|
