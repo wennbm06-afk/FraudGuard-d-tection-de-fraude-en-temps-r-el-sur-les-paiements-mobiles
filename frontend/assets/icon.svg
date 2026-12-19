@@ -1,5 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="112" fill="#0f172a"/>
-  <path d="M256 88l136 52v100c0 92-58 160-136 184-78-24-136-92-136-184V140z" fill="#2563eb"/>
-  <path d="M206 262l36 36 70-80" fill="none" stroke="#fff" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="FraudGuard">
+  <defs>
+    <linearGradient id="fg-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#13265e"/>
+      <stop offset="1" stop-color="#070f26"/>
+    </linearGradient>
+    <linearGradient id="fg-shield" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#4f8bff"/>
+      <stop offset="1" stop-color="#1d4ed8"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#fg-bg)"/>
+  <!-- bouclier : protection des paiements -->
+  <path d="M256 86 404 140v104c0 98-62 168-148 196-86-28-148-98-148-196V140Z" fill="url(#fg-shield)"/>
+  <path d="M256 86 404 140v104c0 98-62 168-148 196Z" fill="#fff" opacity=".08"/>
+  <!-- signal : analyse en temps réel des transactions -->
+  <path d="M146 270h58l28-62 44 118 30-80h60" fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- point d'alerte : la fraude détectée -->
+  <circle cx="380" cy="246" r="25" fill="#fbbf24" stroke="#0b1a45" stroke-width="10"/>
 </svg>

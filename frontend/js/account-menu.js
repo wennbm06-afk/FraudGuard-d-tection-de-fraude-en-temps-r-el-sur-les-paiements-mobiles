@@ -11,12 +11,13 @@ export function accountMenu(ctx) {
     <form class="mt"><h3>Changer de mot de passe</h3>
       <label>Mot de passe actuel<input type="password" name="current_password" required></label>
       <label>Nouveau mot de passe<input type="password" name="new_password" minlength="8" required></label>
-      <div class="foot"><button class="btn danger" type="button" id="logout">Se déconnecter</button><button class="btn primary" type="submit">Enregistrer</button></div>
+      <div class="foot"><button class="btn primary" type="submit">Enregistrer le mot de passe</button></div>
     </form>
     <div class="mt"><h3>Double authentification (TOTP)</h3>
       <p class="small muted">${u.totp_enabled ? "Activée : un code à 6 chiffres est demandé à chaque connexion." : "Désactivée. Recommandée pour les comptes administrateur et analyste."}</p>
       <button class="btn sm" type="button" id="tfa">${u.totp_enabled ? "Désactiver la 2FA" : "Activer la 2FA"}</button></div>
-    <div class="mt" id="sec-passkeys"></div>`,
+    <div class="mt" id="sec-passkeys"></div>
+    <div class="mt" style="border-top:1px solid var(--border);padding-top:14px"><button class="btn danger block" type="button" id="logout">Se déconnecter</button></div>`,
   async (d) => { await api("/api/auth/password", { method: "POST", body: d }); toast("Mot de passe modifié"); });
   $("#logout").onclick = ctx.logout;
   $("#tfa").onclick = () => (u.totp_enabled ? disable2fa(ctx) : enable2fa(ctx));

@@ -24,14 +24,16 @@ const LAYOUT = `<div class="kpis" id="k"></div>
 
 export async function dashboard(view, ctx) {
   view.innerHTML = LAYOUT;
-  const [k, stats, types, regions, catalog] = await Promise.all([
+  // Le catalogue des libellés de règles n'est pas attendu : KPI et graphiques s'affichent d'abord.
+  const catalog = ruleCatalog();
+  const [k, stats, types, regions] = await Promise.all([
     api("/api/kpi"), api("/api/stats/rules"),
     api("/api/cube", { query: { level: "type" } }), api("/api/cube", { query: { level: "region" } }),
-    ruleCatalog(),
   ]);
   renderKpis(k);
   renderCharts(k);
-  renderRuleStats(stats, catalog);
+  renderRuleStats(stats, {}); // codes tout de suite, libellés dès que le catalogue arrive
+  catalog.then((c) => renderRuleStats(stats, c));
   $("#bytype").innerHTML = hbars(types.filter((r) => r.nb_frauds), (r) => label(r.type), (r) => r.fraud_amount, (r) => `${int(r.nb_frauds)} · ${mad(r.fraud_amount)}`);
   $("#byregion").innerHTML = hbars(regions.slice(0, 8), (r) => r.region, (r) => r.fraud_amount, (r) => `${int(r.nb_frauds)} · ${mad(r.fraud_amount)}`);
   ctx.onScore = addToFeed; // chaque décision temps réel (SSE) s'ajoute au flux
@@ -42,12 +44,12 @@ function renderKpis({ totals: t, live_24h: live = {} }) {
   const p95 = live.latency_p95_s ?? t.latency_p95_s;
   $("#k").innerHTML = [
     kpi("Transactions analysées", int(t.nb_transactions + (live.nb || 0)), `${int(t.batch_scores)} batch · ${int(t.speed_scores + (live.nb || 0))} temps réel`),
-    kpi("Bloquées", int(t.nb_blocked + (live.blocked || 0)), mad(t.blocked_amount), "danger"),
+    kpi("Bloquées", int(t.nb_blocked + (live.blocked || 0)), mad(t.blocked_amount + (live.blocked_amount || 0)), "danger"),
     kpi("À vérifier", int(t.nb_review + (live.review || 0)), "règles + score de vigilance", "warn"),
     kpi("Dossiers ouverts", int(openCases), `${int(t.cases?.CONFIRMED_FRAUD || 0)} fraudes confirmées`, openCases ? "warn" : "ok"),
     kpi("Taux de détection (modèle)", pct(t.detection_rate), `${int(t.frauds_detected)} / ${int(t.nb_frauds)} fraudes`),
     kpi("Précision (modèle)", pct(t.precision), `${int(t.false_positives)} faux positifs`),
-    kpi("Latence p95 temps réel", p95 != null ? `${Number(p95).toFixed(1)} s` : "–", "objectif < 5 s", p95 > 5 ? "danger" : "ok"),
+    kpi("Latence p95 temps réel", p95 != null ? `${Number(p95).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s` : "–", "objectif < 5 s", p95 > 5 ? "danger" : "ok"),
   ].join("");
 }
 
@@ -72,7 +74,9 @@ function renderCharts({ totals: t, live_24h: live = {}, days }) {
 }
 
 function renderRuleStats(stats, catalog) {
-  $("#rulestats").innerHTML = stats.length
+  const el = $("#rulestats");
+  if (!el) return; // page quittée avant l'arrivée du catalogue
+  el.innerHTML = stats.length
     ? table([
       { label: "Règle", html: (r) => `<b>${esc(r.code.split("_")[0])}</b> ${esc(catalog[r.code]?.name || r.code)}` },
       { label: "Déclenchements", r: true, html: (r) => int(r.hits) },

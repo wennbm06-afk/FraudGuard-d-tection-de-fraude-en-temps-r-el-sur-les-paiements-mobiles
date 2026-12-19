@@ -20,7 +20,7 @@
 .result.APPROVE { background: var(--ok-soft); border-color: var(--ok); } .result.APPROVE .big-ico { background: var(--ok); color: #fff; }
 .result.REVIEW { background: var(--warn-soft); border-color: var(--warn); } .result.REVIEW .big-ico { background: var(--warn); color: #fff; }
 .result.BLOCK { background: var(--danger-soft); border-color: var(--danger); } .result.BLOCK .big-ico { background: var(--danger); color: #fff; }
-.result.PENDING .big-ico { background: var(--accent-soft); }
+.result.PENDING .big-ico, .result.QUEUED .big-ico { background: var(--accent-soft); }
 .spinner { width: 28px; height: 28px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .steps { display: grid; gap: 6px; text-align: left; font-size: .8rem; margin-top: 14px; color: var(--muted); }
@@ -41,12 +41,15 @@
   .view { padding: 16px 16px 90px; }
   .g2, .g3 { grid-template-columns: 1fr; }
   .user-chip .who { display: none; }
+  .top-right { gap: 8px; }
+  .logout-btn { padding: 8px 10px; }
+  .logout-btn span { display: none; } /* icône seule sur téléphone (libellé lu par aria-label) */
   .facts { grid-template-columns: 1fr 1fr; }
 }
 /* Client : navigation basse type application mobile */
 .client .sidebar, .client .menu-btn { display: none; }
 .client.shell { grid-template-columns: 1fr; }
-.client .bottom-nav { display: grid; position: fixed; bottom: 0; left: 0; right: 0; z-index: 30; grid-template-columns: repeat(4, 1fr);
+.client .bottom-nav { display: grid; position: fixed; bottom: 0; left: 0; right: 0; z-index: 30; grid-auto-flow: column; grid-auto-columns: 1fr;
   background: var(--surface); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
 .bottom-nav a { display: grid; justify-items: center; gap: 2px; padding: 8px 0 9px; color: var(--muted); text-decoration: none; font-size: .7rem; font-weight: 500; }
 .bottom-nav svg { width: 22px; height: 22px; fill: currentColor; }

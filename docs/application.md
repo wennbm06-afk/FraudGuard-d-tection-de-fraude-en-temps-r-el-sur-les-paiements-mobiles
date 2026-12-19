@@ -147,6 +147,22 @@ décision reste à l'analyste, qui voit si la réponse a été signée par biom�
 - Envoi dans un thread séparé (le scoring n'attend pas) ; abonnements expirés (404/410) supprimés ; adresse
   d'abonnement limitée à HTTPS vers un nom d'hôte public (pas d'IP, localhost ou nom interne : anti-SSRF).
 - Contenu minimal (s'affiche sur l'écran verrouillé) ; un clic ouvre l'écran Alertes.
+- Envoi HTTPS avec le magasin de certificats du système (`truststore`) : un antivirus ou proxy qui inspecte
+  le HTTPS (certificat d'entreprise) ne bloque pas l'envoi vers Google (FCM). Côté navigateur, l'abonnement
+  échoue avec un message clair au bout de 20 s si le service push ne répond pas.
+
+## Application mobile Expo (`mobile/`)
+Coque Expo SDK 58 : une WebView plein écran qui charge l'interface servie par l'API. L'adresse vient de
+`EXPO_PUBLIC_FRAUDGUARD_URL`, sinon de l'hôte qui sert le bundle Expo (le PC) sur le port 8070. Les liens externes
+s'ouvrent dans le navigateur, et un écran « Serveur injoignable » propose de réessayer. Lancement :
+`cd mobile && npx expo start --lan`, puis scanner le QR avec Expo Go. Limite : en HTTP sur le réseau local,
+les passkeys et le push web sont indisponibles (contexte non sécurisé) ; mot de passe + TOTP restent utilisables.
+
+## Identité visuelle
+Logo (`frontend/assets/icon.svg`) : bouclier (protection des paiements) traversé d'un tracé de signal (analyse en
+temps réel), avec un point d'alerte ambre (fraude détectée). Lisible dès 16 px. Déclinaisons PNG générées à
+partir du SVG : `icon-192/512` (manifeste), `icon-maskable-512` (Android, motif dans la zone sûre),
+`apple-touch-icon` (iPhone), `badge-96` (silhouette monochrome de la barre de notifications Android).
 
 ## API REST (extrait ; documentation complète sur `/docs`)
 | Méthode | Route | Rôle | Description |

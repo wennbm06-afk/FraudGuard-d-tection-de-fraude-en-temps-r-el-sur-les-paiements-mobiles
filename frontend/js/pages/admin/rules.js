@@ -19,7 +19,7 @@ export async function rules(view) {
     Les modifications sont appliquées par la couche temps réel en moins de 60 s et tracées dans le journal d'audit.</p></div><div class="rules" id="rules"></div>`;
   const render = (r) => {
     const params = Object.entries(r.params || {}).map(([k, v]) => k === "types"
-      ? `<label>${PARAM_LABELS[k] || k}<select name="${k}" multiple size="3">${ref.types.map((t) => `<option value="${t}" ${v.includes(t) ? "selected" : ""}>${label(t)}</option>`).join("")}</select></label>`
+      ? `<label>${PARAM_LABELS[k] || k}<select name="${k}" multiple size="${ref.types.length}">${ref.types.map((t) => `<option value="${t}" ${v.includes(t) ? "selected" : ""}>${label(t)}</option>`).join("")}</select></label>`
       : `<label>${PARAM_LABELS[k] || k}<input name="${k}" type="number" step="any" min="0" value="${esc(v)}"></label>`).join("");
     return `<form class="card rule-card ${r.enabled ? "" : "off"}" data-code="${esc(r.code)}">
       <label class="switch" title="Activer / désactiver"><input type="checkbox" name="enabled" ${r.enabled ? "checked" : ""}><span></span></label>

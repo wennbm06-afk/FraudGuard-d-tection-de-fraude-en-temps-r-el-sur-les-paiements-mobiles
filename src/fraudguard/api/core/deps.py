@@ -34,7 +34,7 @@ def db(settings: Settings = Depends(settings_dep)) -> Iterator[psycopg.Connectio
     """Connexion à la base de service (une par requête)."""
     try:
         conn = psycopg.connect(
-            settings.pg_dsn(settings.pg_analytics_db), row_factory=dict_row, connect_timeout=3
+            settings.pg_dsn(settings.pg_analytics_db), row_factory=dict_row, connect_timeout=10
         )
     except psycopg.Error as exc:
         raise HTTPException(503, f"Base analytics indisponible : {exc}") from exc

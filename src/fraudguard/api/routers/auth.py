@@ -86,6 +86,16 @@ def me(user: User = Depends(current_user), conn: psycopg.Connection = Depends(db
     return public_profile(conn, row)
 
 
+@router.post("/logout")
+def logout(
+    request: Request, user: User = Depends(current_user), conn: psycopg.Connection = Depends(db)
+) -> dict[str, bool]:
+    """Déconnexion : tracée dans le journal d'audit (le jeton est effacé côté navigateur)."""
+    audit(conn, user, "LOGOUT", request=request)
+    conn.commit()
+    return {"ok": True}
+
+
 @router.post("/password")
 def change_password(
     body: PasswordIn,

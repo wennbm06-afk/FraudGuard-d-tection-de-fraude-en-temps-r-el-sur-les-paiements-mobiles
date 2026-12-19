@@ -171,6 +171,7 @@ pseudonymisées, comme en Gold. Tables Gold exportées par `gold/serving.py` (re
 |---|---|---|
 | `live_scores` | tous les scores speed reçus de `fraud_scores_live` | `transaction_id` (PK), `account_key`, `dest_key`, `event_ts`, `type`, `amount`, `channel`, `location`, `score`, `decision` (`APPROVE`/`REVIEW`/`BLOCK`), `decision_reason`, `rule_hits`, `top_factors`, `model_version` |
 | `alerts` | décisions REVIEW / BLOCK | mêmes colonnes que `live_scores` |
+| `payment_requests` | paiements envoyés depuis l'application, affichés « En cours d'analyse » jusqu'à la décision speed (effacés par la procédure RGPD) | `transaction_id` (PK), `account_key` (pseudonymisé), `type`, `amount`, `channel`, `location`, `submitted_at` |
 | `transactions_history` (vue) | historique consolidé | `fraud_scores` (batch, fait foi) ∪ `live_scores` absents du batch, + `score_source` |
 | `users` | comptes de l'application | `username`, `full_name`, `password_hash` (PBKDF2), `role` (`admin`/`analyst`/`client`), `account_id` (client), `active`, `failed_attempts`, `locked_until`, `totp_secret`, `totp_enabled` |
 | `passkeys` | passkeys WebAuthn | `username` (FK, cascade), `credential_id` (unique), `public_key` (COSE), `sign_count`, `device`, `created_at`, `last_used` |

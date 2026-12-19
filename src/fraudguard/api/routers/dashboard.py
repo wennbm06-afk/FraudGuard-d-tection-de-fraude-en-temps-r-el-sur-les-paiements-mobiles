@@ -53,6 +53,7 @@ def kpi(_: User = Depends(STAFF), conn: psycopg.Connection = Depends(db)) -> dic
         """SELECT count(*) AS nb,
                   count(*) FILTER (WHERE decision = 'BLOCK') AS blocked,
                   count(*) FILTER (WHERE decision = 'REVIEW') AS review,
+                  coalesce(sum(amount) FILTER (WHERE decision = 'BLOCK'), 0) AS blocked_amount,
                   percentile_cont(0.95) WITHIN GROUP (
                       ORDER BY extract(epoch FROM scored_ts - event_ts)) AS latency_p95_s
            FROM live_scores WHERE received_at >= now() - interval '24 hours'""",

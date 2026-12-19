@@ -155,7 +155,7 @@ def _rp_from_request(monkeypatch):
 
 def enrolled(conn: FakeConn, username: str = "client") -> SoftAuthenticator:
     device = SoftAuthenticator()
-    reg = passkeys.registration_options(conn, REQUEST, username, "Client démo")
+    reg = passkeys.registration_options(conn, REQUEST, username, "Titulaire du compte")
     assert reg["options"]["authenticatorSelection"]["userVerification"] == "required"
     passkeys.register(
         conn, REQUEST, username, reg["challenge_id"], device.create(reg["options"]), "Test"

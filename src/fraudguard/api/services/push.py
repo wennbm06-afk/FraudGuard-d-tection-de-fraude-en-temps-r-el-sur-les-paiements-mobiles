@@ -12,6 +12,8 @@ bout en bout (aes128gcm) : le service push ne voit pas son contenu.
   l'application (cloche).
 - L'envoi se fait dans un thread séparé pour ne pas bloquer le scoring temps réel ; les
   abonnements expirés (404/410) sont supprimés.
+- HTTPS vers le service push avec le magasin de certificats du système (`truststore`) : un
+  antivirus ou un proxy qui inspecte le HTTPS (certificat d'entreprise) ne bloque pas l'envoi.
 - Contenu minimal (titre + phrase : type d'opération et montant, jamais d'identifiant de compte) :
   il peut s'afficher sur l'écran verrouillé.
 """
@@ -23,13 +25,16 @@ import ipaddress
 import json
 import logging
 import os
+import ssl
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from urllib.parse import urlparse
 
 import psycopg
+import requests
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+from requests.adapters import HTTPAdapter
 
 from fraudguard.common.config import get_settings
 
@@ -140,11 +145,29 @@ def send(
     return len(targets)
 
 
+class _SystemTrustAdapter(HTTPAdapter):
+    """Adaptateur HTTPS qui vérifie les certificats avec le magasin du système."""
+
+    def init_poolmanager(self, *args: Any, **kwargs: Any) -> None:  # noqa: D102
+        import truststore
+
+        kwargs["ssl_context"] = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        super().init_poolmanager(*args, **kwargs)
+
+
+def system_trust_session() -> requests.Session:
+    """Session HTTPS faisant confiance aux certificats du système (Windows, macOS, Linux)."""
+    session = requests.Session()
+    session.mount("https://", _SystemTrustAdapter())
+    return session
+
+
 def _deliver(targets: list[dict[str, Any]], payload: str, key: str) -> None:
     """Envoi effectif (thread de fond) ; purge des abonnements expirés."""
     from pywebpush import WebPushException, webpush  # import tardif : dépendance du push
 
     claims = {"sub": os.getenv("VAPID_SUBJECT", "mailto:securite@fraudguard.invalid")}
+    session = system_trust_session()
     gone: list[str] = []
     for target in targets:
         try:
@@ -155,6 +178,7 @@ def _deliver(targets: list[dict[str, Any]], payload: str, key: str) -> None:
                 vapid_claims=dict(claims),
                 ttl=PUSH_TTL_S,
                 timeout=10,
+                requests_session=session,
             )
         except WebPushException as exc:
             status = getattr(exc.response, "status_code", None)

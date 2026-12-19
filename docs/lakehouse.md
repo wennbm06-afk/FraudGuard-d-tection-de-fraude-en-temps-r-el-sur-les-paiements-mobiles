@@ -31,7 +31,7 @@ transactions et le CDC).
 
 ### Modes d'exécution
 - Continu : `python -m fraudguard.ingestion.bronze_stream` (Ctrl+C pour arrêter).
-- Démonstration bornée : `--timeout 120`.
+- Exécution bornée : `--timeout 120`.
 - Rattrapage batch (Airflow, « CDC compacté ») : `--available-now`. Spark traite tous les offsets disponibles
   puis s'arrête, avec les mêmes checkpoints que le mode continu, donc sans relecture ni perte.
 - `maxOffsetsPerTrigger=50000` borne la taille d'un micro-batch (mémoire du driver : 2 Go sur la machine

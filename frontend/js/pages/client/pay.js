@@ -5,6 +5,44 @@ import { $, esc } from "../../lib/dom.js";
 import { label, mad } from "../../lib/format.js";
 import { toast } from "../../lib/ui.js";
 
+const POLL_MS = 2000; // intervalle d'interrogation de la décision
+const WAIT_ON_SCREEN_MS = 12000; // au-delà, l'écran rend la main (le suivi continue en arrière-plan)
+const WATCH_MAX_MS = 15 * 60 * 1000; // durée maximale du suivi en arrière-plan
+const MESSAGES = {
+  APPROVE: "Votre opération a été exécutée.",
+  REVIEW: "Par sécurité, notre équipe vérifie cette opération. Vous serez notifié de la décision.",
+  BLOCK: "Cette opération présente un risque élevé et a été bloquée. Contactez votre conseiller si vous en êtes l'auteur.",
+};
+const TOASTS = { APPROVE: "Opération acceptée", REVIEW: "Opération en cours de vérification", BLOCK: "Opération refusée" };
+
+// Suivi des paiements indépendant de l'écran : changer de page n'interrompt pas l'attente de la décision.
+const watchers = new Map(); // transaction_id -> { listeners:Set, decision }
+
+function watchPayment(id, ctx) {
+  if (watchers.has(id)) return watchers.get(id);
+  const w = { listeners: new Set(), decision: null };
+  watchers.set(id, w);
+  (async () => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < WATCH_MAX_MS) {
+      await new Promise((r) => setTimeout(r, POLL_MS));
+      if (!ctx.user) break; // déconnexion
+      try {
+        w.decision = await api(`/api/me/payments/${id}`);
+        w.listeners.forEach((fn) => fn(w.decision));
+        if (!w.listeners.size) toast(`${TOASTS[w.decision.decision]} · réf. ${id.slice(0, 8).toUpperCase()}`);
+        if ("vibrate" in navigator) navigator.vibrate(w.decision.decision === "APPROVE" ? 60 : [100, 60, 100]);
+        ctx.refreshBell?.();
+        break;
+      } catch (err) {
+        if (err.status && err.status !== 404) break;
+      }
+    }
+    watchers.delete(id);
+  })();
+  return w;
+}
+
 export async function pay(view, ctx) {
   const ref = await api("/api/reference");
   const preset = ctx.params?.type || "PAYMENT";
@@ -24,12 +62,13 @@ export async function pay(view, ctx) {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(form));
     const body = { type: d.type, amount: +d.amount, name_dest: d.name_dest, channel: d.channel, location: d.location, old_balance_orig: d.old_balance_orig === "" ? null : +d.old_balance_orig, note: d.note || null };
-    $("#pay-card").hidden = true;
+    const card = $("#pay-card");
+    card.hidden = true;
     const out = $("#pay-result");
     const steps = ["Opération transmise", "Contrôles de sécurité", "Analyse anti-fraude", "Décision"];
     const render = (state, n, extra = "") => {
-      const titles = { PENDING: "Vérification en cours…", APPROVE: "Opération acceptée", REVIEW: "Opération en cours de vérification", BLOCK: "Opération refusée" };
-      const icons = { PENDING: `<div class="spinner"></div>`, APPROVE: "✓", REVIEW: "!", BLOCK: "✕" };
+      const titles = { PENDING: "Vérification en cours…", QUEUED: "Analyse en cours", APPROVE: "Opération acceptée", REVIEW: "Opération en cours de vérification", BLOCK: "Opération refusée" };
+      const icons = { PENDING: `<div class="spinner"></div>`, QUEUED: "⏳", APPROVE: "✓", REVIEW: "!", BLOCK: "✕" };
       out.innerHTML = `<div class="result ${state}"><div class="big-ico">${icons[state]}</div><h2>${titles[state]}</h2><div class="big" style="font-size:1.6rem;font-weight:700;margin:8px 0">${mad(body.amount)}</div>
         <div class="muted small">${esc(label(body.type))} vers ${esc(body.name_dest)}</div>${extra}
         <div class="steps">${steps.map((s, i) => `<div class="${i < n ? "done" : ""}">${i < n ? "✓" : "○"} ${s}</div>`).join("")}</div></div>
@@ -39,30 +78,34 @@ export async function pay(view, ctx) {
     };
     render("PENDING", 1);
     const t0 = performance.now();
+    let transaction_id;
     try {
-      const { transaction_id } = await api("/api/me/payments", { method: "POST", body });
-      render("PENDING", 2);
-      for (let i = 0; i < 90; i++) {
-        await new Promise((r) => setTimeout(r, 1500));
-        if (i === 1) render("PENDING", 3);
-        try {
-          const s = await api(`/api/me/payments/${transaction_id}`);
-          const secs = ((performance.now() - t0) / 1000).toFixed(1);
-          const msg = {
-            APPROVE: "Votre opération a été exécutée.",
-            REVIEW: "Par sécurité, notre équipe vérifie cette opération. Vous serez notifié de la décision.",
-            BLOCK: "Cette opération présente un risque élevé et a été bloquée. Contactez votre conseiller si vous en êtes l'auteur.",
-          }[s.decision];
-          render(s.decision, 4, `<p class="small" style="margin:12px 0 0">${msg}</p><p class="muted small" style="margin:4px 0 0">Réf. ${esc(transaction_id.slice(0, 8).toUpperCase())} · réponse en ${secs} s</p>`);
-          if ("vibrate" in navigator) navigator.vibrate(s.decision === "APPROVE" ? 60 : [100, 60, 100]);
-          return;
-        } catch (err) { if (err.status !== 404) throw err; }
-      }
-      render("REVIEW", 3, `<p class="small">Le délai d'analyse est dépassé : la décision apparaîtra dans votre historique.</p>`);
+      ({ transaction_id } = await api("/api/me/payments", { method: "POST", body }));
     } catch (err) {
       toast(err.message);
-      $("#pay-card").hidden = false;
+      card.hidden = false;
       out.innerHTML = "";
+      return;
     }
+    const txRef = esc(transaction_id.slice(0, 8).toUpperCase());
+    render("PENDING", 2);
+    const stepTimer = setTimeout(() => render("PENDING", 3), 1500);
+    // L'écran attend la décision quelques secondes, puis rend la main sans interrompre le suivi.
+    const giveUp = setTimeout(() => render("QUEUED", 3, `<p class="small" style="margin:12px 0 0">Votre opération est enregistrée et en cours d'analyse.
+      Vous pouvez quitter cet écran : vous serez averti dès que la décision sera prise.</p><p class="muted small" style="margin:4px 0 0">Réf. ${txRef}</p>`), WAIT_ON_SCREEN_MS);
+    const onDecision = (s) => {
+      clearTimeout(stepTimer);
+      clearTimeout(giveUp);
+      const secs = ((performance.now() - t0) / 1000).toFixed(1);
+      render(s.decision, 4, `<p class="small" style="margin:12px 0 0">${MESSAGES[s.decision]}</p><p class="muted small" style="margin:4px 0 0">Réf. ${txRef} · réponse en ${secs} s</p>`);
+    };
+    const w = watchPayment(transaction_id, ctx);
+    w.listeners.add(onDecision);
+    // En quittant l'écran, on se désabonne : le suivi continue et préviendra par une notification.
+    ctx.cleanup = () => {
+      clearTimeout(stepTimer);
+      clearTimeout(giveUp);
+      w.listeners.delete(onDecision);
+    };
   });
 }

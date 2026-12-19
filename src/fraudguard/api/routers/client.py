@@ -37,7 +37,8 @@ def my_account(
     try:
         with psycopg.connect(settings.pg_bank_dsn, connect_timeout=3) as bank:
             acc = bank.execute(
-                """SELECT a.daily_limit, a.status, a.opened_at, c.segment, c.region
+                """SELECT a.daily_limit, a.status, a.opened_at, c.segment, c.region,
+                          c.first_name || ' ' || c.last_name AS holder
                    FROM accounts a JOIN customers c USING (customer_id)
                    WHERE a.account_id = %s""",
                 (user.account_id,),
@@ -50,6 +51,9 @@ def my_account(
                 segment=acc[3],
                 region=acc[4],
             )
+            # Nom du titulaire lu à la source (`bank`) et montré au seul client : il n'est
+            # jamais copié dans la base analytics (aucune PII en clair hors bank / Bronze).
+            info["full_name"] = acc[5] or user.full_name
     except psycopg.Error:
         info["status"] = "INCONNU"
     key = account_key(user.account_id)
@@ -75,17 +79,26 @@ def my_transactions(
     page_size: int = Query(20, ge=1, le=100),
     decision: Literal["APPROVE", "REVIEW", "BLOCK"] | None = None,
 ) -> dict[str, Any]:
-    """Historique personnel (temps réel + historique consolidé), du plus récent au plus ancien."""
-    where, params = ["account_key = %s"], [account_key(user.account_id)]
+    """Historique personnel (temps réel + historique consolidé), du plus récent au plus ancien.
+
+    Sans filtre, les paiements envoyés et pas encore décidés apparaissent « En cours d'analyse »."""
+    key = account_key(user.account_id)
+    decided = """SELECT transaction_id, event_ts, type, amount, channel, location, decision
+                 FROM transactions_history WHERE account_key = %s"""
+    params: list[Any] = [key]
     if decision:
-        where.append("decision = %s")
+        source = decided + " AND decision = %s"
         params.append(decision)
-    clause = " AND ".join(where)
-    total = rows(conn, f"SELECT count(*) AS n FROM transactions_history WHERE {clause}", params)  # noqa: S608
+    else:
+        source = f"""{decided} UNION ALL
+            SELECT p.transaction_id, p.submitted_at, p.type, p.amount, p.channel, p.location, NULL
+            FROM payment_requests p WHERE p.account_key = %s AND NOT EXISTS
+              (SELECT 1 FROM transactions_history h WHERE h.transaction_id = p.transaction_id)"""
+        params.append(key)
+    total = rows(conn, f"SELECT count(*) AS n FROM ({source}) t", params)  # noqa: S608
     items = rows(
         conn,
-        f"""SELECT transaction_id, event_ts, type, amount, channel, location, decision
-            FROM transactions_history WHERE {clause}
+        f"""SELECT * FROM ({source}) t
             ORDER BY event_ts DESC LIMIT %s OFFSET %s""",  # noqa: S608 - clauses fixes
         [*params, page_size, (page - 1) * page_size],
     )
@@ -102,6 +115,20 @@ def pay(
     """Initie un paiement ; la décision arrive via la couche speed (GET /payments/{id})."""
     result = publish_payment(
         request.app.state.producer, request.app.state.settings, user.account_id, body
+    )
+    conn.execute(
+        """INSERT INTO payment_requests
+           (transaction_id, account_key, type, amount, channel, location, submitted_at)
+           VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (transaction_id) DO NOTHING""",
+        (
+            result["transaction_id"],
+            account_key(user.account_id),
+            body.type,
+            body.amount,
+            body.channel,
+            body.location,
+            result["submitted_at"],
+        ),
     )
     audit(
         conn,

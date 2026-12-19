@@ -121,6 +121,20 @@ CREATE TABLE IF NOT EXISTS webauthn_challenges (
     expires_at TIMESTAMPTZ NOT NULL
 );
 
+-- Paiements initiés depuis l'application, en attente de la décision de la couche speed
+-- (identifiant de compte pseudonymisé, aucune donnée personnelle en clair)
+CREATE TABLE IF NOT EXISTS payment_requests (
+    transaction_id TEXT PRIMARY KEY,
+    account_key    TEXT NOT NULL,
+    type           TEXT NOT NULL,
+    amount         DOUBLE PRECISION NOT NULL,
+    channel        TEXT,
+    location       TEXT,
+    submitted_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS payment_requests_account
+    ON payment_requests (account_key, submitted_at DESC);
+
 -- Abonnements aux notifications push (Web Push, un par appareil)
 CREATE TABLE IF NOT EXISTS push_subscriptions (
     endpoint   TEXT PRIMARY KEY,
@@ -161,6 +175,8 @@ MIGRATIONS = [
     """ALTER TABLE case_events ADD CONSTRAINT case_events_event_check
        CHECK (event IN ('OPENED', 'STATUS', 'ASSIGN', 'COMMENT', 'CLIENT'))""",
     "DELETE FROM webauthn_challenges WHERE expires_at < now()",
+    # Libellé neutre du compte client (le nom réel est lu dans `bank` à l'affichage)
+    "UPDATE users SET full_name = 'Titulaire du compte' WHERE full_name = 'Client démonstration'",
 ]
 
 HISTORY_COLUMNS = (
@@ -219,7 +235,7 @@ def seed_users(conn: psycopg.Connection) -> None:
             "APP_CLIENT_USER",
             "client",
             "APP_CLIENT_PASSWORD",
-            "Client démonstration",
+            "Titulaire du compte",
             "client",
             os.getenv("APP_CLIENT_ACCOUNT", "ACC-0000042"),
         ),

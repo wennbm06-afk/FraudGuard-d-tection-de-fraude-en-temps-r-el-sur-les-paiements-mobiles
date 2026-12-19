@@ -105,7 +105,7 @@ async def stream(request: Request, _: User = Depends(STAFF)) -> StreamingRespons
     return StreamingResponse(events(), media_type="text/event-stream")
 
 
-@router.post("/simulate", status_code=202, tags=["démonstration"])
+@router.post("/simulate", status_code=202, tags=["simulation"])
 def simulate(
     body: PaymentIn,
     request: Request,

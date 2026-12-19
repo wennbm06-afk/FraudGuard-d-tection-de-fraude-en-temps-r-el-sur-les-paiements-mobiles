@@ -36,7 +36,10 @@ function navigate(path, params = null) {
   render(key, params);
 }
 
+let renderSeq = 0; // numéro du dernier affichage demandé (les pages plus anciennes sont ignorées)
+
 async function render(key, params = null) {
+  const seq = ++renderSeq;
   const route = ROUTES[key];
   ctx.cleanup?.();
   Object.assign(ctx, { onScore: null, cleanup: null, params });
@@ -50,9 +53,11 @@ async function render(key, params = null) {
   try {
     await route.view(view, ctx);
   } catch (e) {
+    // Une page quittée avant la fin de son chargement ne doit pas écraser la page affichée ensuite.
+    if (seq !== renderSeq) return;
     view.innerHTML = `<div class="card empty">Impossible d'afficher la page : ${esc(e.message)}</div>`;
   }
-  window.scrollTo(0, 0);
+  if (seq === renderSeq) window.scrollTo(0, 0);
 }
 
 // ------------------------------------------------------------------ coquille
@@ -79,6 +84,9 @@ function buildShell() {
 async function start() {
   if (!session.get()) return showLogin(start);
   try { ctx.user = await api("/api/auth/me"); } catch { return showLogin(start); }
+  if (ctx.user.role === "client") { // nom du titulaire lu dans la base bancaire (jamais stocké côté analytics)
+    try { ctx.user.full_name = (await api("/api/me/account")).full_name || ctx.user.full_name; } catch { /* libellé neutre */ }
+  }
   $("#login").hidden = true;
   $("#shell").hidden = false;
   buildShell();
@@ -90,9 +98,12 @@ async function start() {
   render(resolve(path, ctx.user.role));
 }
 
-function logout() {
-  session.clear();
+async function logout() {
+  if (!confirm("Se déconnecter de FraudGuard ?")) return;
   closeStream();
+  try { await api("/api/auth/logout", { method: "POST" }); } catch { /* jeton déjà expiré : on efface quand même */ }
+  session.clear();
+  ctx.user = null;
   location.href = "/";
 }
 
@@ -107,6 +118,7 @@ window.addEventListener("popstate", () => ctx.user && render(resolve(location.pa
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeDrawer(); $("#modal").hidden = true; } });
 $("#menu-btn").onclick = () => $("#sidebar").classList.toggle("open");
 $("#drawer-backdrop").onclick = closeDrawer;
+$("#top-logout").onclick = logout;
 $("#user-chip").onclick = () => (ctx.user.role === "client" ? navigate("profile") : accountMenu(ctx));
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 

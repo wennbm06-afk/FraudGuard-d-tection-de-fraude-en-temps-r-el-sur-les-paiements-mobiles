@@ -30,6 +30,7 @@ dependencies = [
     "uvicorn==0.34.0",
     "webauthn==2.5.2",  # passkeys (WebAuthn, FIDO2)
     "pywebpush==2.0.3",  # notifications push (Web Push + VAPID)
+    "truststore==0.10.5",  # HTTPS via le magasin de certificats du système (proxy, antivirus)
     # Métriques et utilitaires
     "prometheus-client==0.21.1",
     "python-dotenv==1.0.1",

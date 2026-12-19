@@ -20,6 +20,9 @@
 .user-chip:hover { background: var(--surface-2); }
 .avatar { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: .8rem; }
 .user-chip small { display: block; color: var(--muted); font-size: .7rem; line-height: 1.1; }
+.logout-btn { display: inline-flex; gap: 6px; align-items: center; padding: 6px 12px; color: var(--danger); border-color: var(--danger); }
+.logout-btn svg { width: 18px; height: 18px; fill: currentColor; }
+.logout-btn:hover { background: var(--danger-soft); }
 .live { display: flex; gap: 6px; align-items: center; font-size: .75rem; color: var(--muted); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .live.on .dot { background: #22c55e; box-shadow: 0 0 0 3px rgb(34 197 94 / .2); animation: pulse 2s infinite; }

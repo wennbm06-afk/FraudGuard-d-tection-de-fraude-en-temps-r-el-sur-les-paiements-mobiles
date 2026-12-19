@@ -1,4 +1,4 @@
-"""Échantillon SYNTHÉTIQUE au format PaySim, pour les tests et les démonstrations sans le vrai CSV.
+"""Échantillon SYNTHÉTIQUE au format PaySim, pour les tests automatisés sans le vrai CSV.
 
 Ce n'est pas PaySim : les distributions sont grossières. Il ne doit servir ni à l'entraînement
 ni à l'évaluation des modèles, seulement au test de la chaîne (producteur, Bronze, Silver).

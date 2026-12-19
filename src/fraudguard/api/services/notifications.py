@@ -23,7 +23,11 @@ _CACHE: dict[str, Any] = {"at": 0.0, "keys": {}}
 CACHE_TTL_S = 120
 
 DECISION_MESSAGES = {
-    "APPROVE": ("success", "Opération acceptée", "Votre {type} de {amount} MAD a été exécutée."),
+    "APPROVE": (
+        "success",
+        "Opération acceptée",
+        "Nous avons exécuté votre {type} de {amount} MAD.",
+    ),
     "REVIEW": (
         "warning",
         "Opération en vérification",
@@ -33,8 +37,8 @@ DECISION_MESSAGES = {
     "BLOCK": (
         "danger",
         "Opération bloquée",
-        "Votre {type} de {amount} MAD a été bloquée. Est-ce bien vous ? Votre réponse aide notre "
-        "équipe à traiter l'opération.",
+        "Nous avons bloqué votre {type} de {amount} MAD. Est-ce bien vous ? Votre réponse aide "
+        "notre équipe à traiter l'opération.",
     ),
 }
 # Décisions pour lesquelles on demande au titulaire de confirmer qu'il est l'auteur
@@ -49,15 +53,17 @@ CLIENT_ANSWER_MESSAGES = {
     "NO": (
         "danger",
         "Opération signalée",
-        "Merci : votre {type} de {amount} MAD est signalée comme frauduleuse et traitée en "
-        "priorité. Votre conseiller va vous contacter pour sécuriser votre compte.",
+        "Merci : nous avons transmis votre signalement ({type} de {amount} MAD) à notre équipe, "
+        "qui s'en occupe en priorité. Votre conseiller va vous contacter pour sécuriser votre "
+        "compte.",
     ),
 }
 CASE_MESSAGES = {
     "FALSE_POSITIVE": (
         "success",
         "Opération validée",
-        "Après vérification, votre {type} de {amount} MAD a été validée. Merci de votre patience.",
+        "Après vérification, nous avons validé votre {type} de {amount} MAD. Merci de votre "
+        "patience.",
     ),
     "CONFIRMED_FRAUD": (
         "danger",

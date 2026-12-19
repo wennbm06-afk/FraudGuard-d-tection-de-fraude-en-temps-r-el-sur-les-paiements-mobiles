@@ -47,10 +47,12 @@ def test_protected_routes_require_token():
         "/api/me/account",
     ):
         assert client.get(path).status_code in (401, 503), path
+    assert client.post("/api/auth/logout").status_code in (401, 503)
 
 
 def test_pwa_assets_served():
-    assert "FraudGuard" in client.get("/").text
+    home = client.get("/").text
+    assert "FraudGuard" in home and 'id="top-logout"' in home  # déconnexion toujours visible
     assert client.get("/app/history").status_code == 200
     assert client.get("/manifest.webmanifest").json()["display"] == "standalone"
     assert client.get("/sw.js").headers["content-type"].startswith("application/javascript")
@@ -59,6 +61,9 @@ def test_pwa_assets_served():
         "/static/js/pages/staff/transaction.js",
         "/static/css/base.css",
         "/static/assets/icon-512.png",
+        "/static/assets/icon-maskable-512.png",
+        "/static/assets/apple-touch-icon.png",
+        "/static/assets/badge-96.png",
     ):
         assert client.get(asset).status_code == 200, asset
 

@@ -111,7 +111,7 @@ Détails : [docs/lakehouse.md](docs/lakehouse.md#silver--données-nettoyées-typ
 .\.venv\Scripts\python -m fraudguard.api --host 0.0.0.0    # http://127.0.0.1:8070  (API : /docs)
 # ou : docker compose --profile core --profile app up -d
 ```
-Comptes de démonstration définis dans `.env` (`APP_ADMIN_*`, `APP_ANALYST_*`, `APP_CLIENT_*`).
+Comptes initiaux définis dans `.env` (`APP_ADMIN_*`, `APP_ANALYST_*`, `APP_CLIENT_*`).
 - **Administrateur** : règles métier, utilisateurs (verrouillage, 2FA), journal d'audit, supervision.
 - **Analyste** : tableau de bord temps réel, dossiers d'enquête, historique filtrable + export CSV, fiche
   transaction expliquée, comptes à risque, listes noire/blanche, cube OLAP, modèle, rapport imprimable.
@@ -121,6 +121,13 @@ Comptes de démonstration définis dans `.env` (`APP_ADMIN_*`, `APP_ANALYST_*`, 
 
 Push : `python -m fraudguard.api.services.push` génère `VAPID_PRIVATE_KEY` à copier dans `.env`. Passkeys et push
 exigent HTTPS ou `localhost` : ouvrir **http://localhost:8070** sur le PC.
+
+**Téléphone via Expo Go** (même Wi-Fi que le PC, port 8070 autorisé dans le pare-feu) :
+```powershell
+cd mobile; npm install; npx expo start --lan   # scanner le QR avec Expo Go (Android) ou l'appareil photo (iPhone)
+```
+L'application `mobile/` est une coque Expo (WebView) qui ouvre l'interface servie par l'API sur le PC
+(`EXPO_PUBLIC_FRAUDGUARD_URL` pour une autre adresse) ; aucune logique métier n'y est dupliquée.
 
 Détails : [docs/application.md](docs/application.md) · démonstration : [docs/scenario_demo.md](docs/scenario_demo.md).
 
@@ -151,9 +158,10 @@ src/fraudguard/
   governance/        effacement RGPD
   api/               backend FastAPI : core/ (sécurité) · db/ (schéma) · services/ · routers/
 frontend/            interface web + PWA mobile (HTML/CSS/JS sans framework, service worker)
+mobile/              coque Expo (React Native WebView) pour ouvrir l'application avec Expo Go
 quality/gx/          suites Great Expectations
 dags/                DAG Airflow (nightly, maintenance)
-notebooks/           exploration et démonstration (pas de logique métier)
+notebooks/           exploration et analyse (pas de logique métier)
 tests/               pytest (SparkSession locale en fixture)
 docs/                architecture, dictionnaire de données, application, fiche TP, registre RGPD, limites
 data/raw/            PaySim (gitignoré)

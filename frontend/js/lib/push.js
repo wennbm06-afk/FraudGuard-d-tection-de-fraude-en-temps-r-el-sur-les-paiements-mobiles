@@ -8,7 +8,11 @@ const toKey = (s) => {
   return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 };
 
-export const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const withTimeout = (promise, ms, message) => Promise.race([
+  promise, new Promise((_, reject) => { setTimeout(() => reject(new Error(message)), ms); }),
+]);
+
+export const pushSupported =() => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 
 async function currentSubscription() {
   const reg = await navigator.serviceWorker.ready;
@@ -29,9 +33,16 @@ export async function enablePush() {
   if (permission !== "granted") throw new Error("Notifications refusées dans le navigateur");
   const { enabled, public_key: key } = await api("/api/push/key");
   if (!enabled) throw new Error("Notifications push non configurées sur le serveur");
-  const reg = await navigator.serviceWorker.ready;
+  const reg = await withTimeout(navigator.serviceWorker.ready, 10000, "Application pas encore prête : rechargez la page");
   let sub = await reg.pushManager.getSubscription();
-  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toKey(key) });
+  // Le service push du navigateur (FCM, Mozilla, Apple) peut ne jamais répondre (réseau filtré,
+  // services Google désactivés) : sans délai, le bouton resterait bloqué sans message.
+  if (!sub) {
+    sub = await withTimeout(
+      reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toKey(key) }),
+      20000, "Le service de notifications du navigateur ne répond pas : réessayez plus tard",
+    );
+  }
   await api("/api/push/subscribe", { method: "POST", body: sub.toJSON() });
 }
 

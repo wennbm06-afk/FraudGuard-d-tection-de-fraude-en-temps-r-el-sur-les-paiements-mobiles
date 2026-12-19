@@ -109,7 +109,7 @@ def erase(
                 dt.vacuum(0)
 
     with psycopg.connect(settings.pg_dsn(settings.pg_analytics_db)) as conn:
-        for table in ("fraud_scores", "alerts", "live_scores"):
+        for table in ("fraud_scores", "alerts", "live_scores", "payment_requests"):
             try:
                 cur = conn.execute(
                     f"DELETE FROM {table} WHERE account_key = ANY(%s)",  # noqa: S608 - liste fixe
