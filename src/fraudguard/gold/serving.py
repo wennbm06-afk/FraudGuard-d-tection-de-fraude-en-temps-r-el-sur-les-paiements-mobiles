@@ -101,6 +101,11 @@ def _ddl(name: str, df: DataFrame, pk: str | None) -> sql.Composed:
 def copy_table(conn: psycopg.Connection, name: str, df: DataFrame, pk: str | None) -> int:
     """Remplace la table `name` par `df` en une transaction (jamais de table vide visible)."""
     pdf: pd.DataFrame = df.toPandas()
+    # Entiers avec valeurs nulles (ex. sous-totaux du cube) : pandas les passe en float (« 16.0 »),
+    # refusé par PostgreSQL ; le type entier nullable conserve « 16 » et écrit NULL.
+    for f in df.schema.fields:
+        if f.dataType.simpleString() in ("tinyint", "smallint", "int", "bigint"):
+            pdf[f.name] = pdf[f.name].astype("Int64")
     tmp = f"{name}__new"
     with conn.transaction():
         conn.execute(sql.SQL("DROP TABLE IF EXISTS {}").format(sql.Identifier(tmp)))
