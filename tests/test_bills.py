@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from datetime import date
+from unittest.mock import MagicMock
 
 from fastapi.testclient import TestClient
 
 from fraudguard.api.app import app
-from fraudguard.api.services.bills import biller_dest, next_status
+from fraudguard.api.services.bills import _sync_pending, biller_dest, next_status
 from fraudguard.api.services.payments import PaymentIn
 from fraudguard.common.config import get_settings
 from fraudguard.ingestion.generate_bills import SERVICES, build_bills
@@ -39,6 +40,32 @@ def test_bill_status_follows_decision():
     assert next_status("PENDING", "BLOCK") == "UNPAID"  # refusée : à régler de nouveau
     assert next_status("PENDING", "REVIEW") == "PENDING"  # vérification analyste
     assert next_status("PAID", "BLOCK") == "PAID"  # une facture payée ne change plus
+
+
+def test_sync_pending_reads_dict_rows():
+    """La connexion analytics renvoie des dictionnaires, la connexion bank des tuples."""
+    bank, analytics = MagicMock(), MagicMock()
+    bank.execute.return_value.fetchall.return_value = [
+        ("FAC-1", "TX-1", "PENDING", None),
+        ("FAC-2", "TX-2", "PENDING", None),  # pas encore décidée
+        ("FAC-3", "TX-3", "PENDING", "REVIEW"),  # l'analyste a confirmé la fraude
+        ("FAC-4", "TX-4", "UNPAID", "BLOCK"),  # refusée, puis jugée légitime par l'analyste
+        ("FAC-5", "TX-5", "UNPAID", "BLOCK"),  # inchangée : aucune écriture
+    ]
+    analytics.execute.return_value.fetchall.return_value = [
+        {"transaction_id": "TX-1", "decision": "APPROVE"},
+        {"transaction_id": "TX-3", "decision": "BLOCK"},
+        {"transaction_id": "TX-4", "decision": "APPROVE"},
+        {"transaction_id": "TX-5", "decision": "BLOCK"},
+    ]
+    _sync_pending(bank, analytics, "ACC-0000001")
+    updates = [c.args[1] for c in bank.execute.call_args_list[1:]]
+    assert updates == [
+        ("PAID", "APPROVE", "PAID", "FAC-1", "TX-1"),
+        ("UNPAID", "BLOCK", "UNPAID", "FAC-3", "TX-3"),
+        ("PAID", "APPROVE", "PAID", "FAC-4", "TX-4"),
+    ]
+    bank.commit.assert_called_once()
 
 
 def test_biller_is_a_valid_payment_destination():

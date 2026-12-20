@@ -73,6 +73,7 @@ def publish_payment(
         raise HTTPException(422, "Canal ou région inconnu")
     now = datetime.now(UTC)
     old = body.old_balance_orig if body.old_balance_orig is not None else body.amount
+    deposit = body.type == "CASH_IN"  # un dépôt crédite le compte du client (comme dans PaySim)
     msg = {
         "transaction_id": str(uuid.uuid4()),
         "event_ts": now.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
@@ -82,10 +83,10 @@ def publish_payment(
         "name_orig": f"APP-{account_id}",
         "account_id": account_id,
         "old_balance_orig": old,
-        "new_balance_orig": max(old - body.amount, 0.0),
+        "new_balance_orig": old + body.amount if deposit else max(old - body.amount, 0.0),
         "name_dest": body.name_dest,
         "old_balance_dest": 0.0,
-        "new_balance_dest": body.amount,
+        "new_balance_dest": 0.0 if deposit else body.amount,
         "is_fraud": 0,  # étiquette inconnue au moment du paiement
         "is_flagged_fraud": int(body.type == "TRANSFER" and body.amount > 200_000),
         "channel": body.channel,

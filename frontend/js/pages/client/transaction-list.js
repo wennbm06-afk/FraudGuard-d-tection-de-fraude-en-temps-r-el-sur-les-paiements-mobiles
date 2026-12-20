@@ -14,7 +14,7 @@ export function transactionList(items) {
     if (d !== lastDay) { out += `<div class="day-sep">${esc(d)}</div>`; lastDay = d; }
     out += `<li><span class="tx-ico">${icon(TYPE_ICON[t.type] || "pay")}</span>
       <span><b>${esc(label(t.type))}</b><br><span class="muted small">${time(t.event_ts)} · ${esc(t.channel || "")}</span></span>
-      <span><div class="tx-amount">−${mad(t.amount)}</div><div style="text-align:right">${t.decision ? badge(t.decision, t.status_label) : `<span class="badge b-PENDING">${esc(t.status_label || "En cours d'analyse")}</span>`}</div></span></li>`;
+      <span><div class="tx-amount">${t.type === "CASH_IN" ? "+" : "−"}${mad(t.amount)}</div><div style="text-align:right">${t.decision ? badge(t.decision, t.status_label) : `<span class="badge b-PENDING">${esc(t.status_label || "En cours d'analyse")}</span>`}</div></span></li>`;
   });
   return `<ul class="tx-list">${out}</ul>`;
 }

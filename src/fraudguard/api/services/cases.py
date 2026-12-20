@@ -34,6 +34,11 @@ from fraudguard.api.services.notifications import (
 CASE_STATUSES = ("NEW", "IN_PROGRESS", "CONFIRMED_FRAUD", "FALSE_POSITIVE")
 CLOSED = ("CONFIRMED_FRAUD", "FALSE_POSITIVE")
 CLIENT_ANSWERS = ("YES", "NO")
+# Décision finale d'une opération (SQL) : le verdict de l'analyste remplace la décision automatique.
+# Alias attendus : `h` (transaction scorée) et `c` (dossier, en LEFT JOIN).
+FINAL_DECISION_SQL = """CASE c.status WHEN 'FALSE_POSITIVE' THEN 'APPROVE'
+                                       WHEN 'CONFIRMED_FRAUD' THEN 'BLOCK'
+                                       ELSE h.decision END"""
 
 _OPEN = """INSERT INTO cases (transaction_id, priority) VALUES (%s, %s)
            ON CONFLICT (transaction_id) DO NOTHING"""

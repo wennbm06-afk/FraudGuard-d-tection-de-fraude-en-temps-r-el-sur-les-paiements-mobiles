@@ -47,7 +47,7 @@ export async function pay(view, ctx) {
   const ref = await api("/api/reference");
   const preset = ctx.params?.type || "PAYMENT";
   view.innerHTML = `<h2 style="margin-bottom:12px">Nouvelle opération</h2><div class="card" id="pay-card"><form id="pay">
-    <label>Type d'opération<select name="type"><option value="PAYMENT">Paiement marchand</option><option value="TRANSFER">Envoi d'argent</option><option value="CASH_OUT">Retrait chez un agent</option><option value="DEBIT">Prélèvement</option></select></label>
+    <label>Type d'opération<select name="type"><option value="PAYMENT">Paiement marchand</option><option value="TRANSFER">Envoi d'argent</option><option value="CASH_OUT">Retrait chez un agent</option><option value="CASH_IN">Dépôt chez un agent</option><option value="DEBIT">Prélèvement</option></select></label>
     <label>Bénéficiaire<input name="name_dest" placeholder="M1234567 (marchand) ou C1234567 (particulier)" pattern="[CM]\\d+" required></label>
     <label>Montant (MAD)<input name="amount" type="number" min="1" step="0.01" inputmode="decimal" required></label>
     <label>Solde disponible avant l'opération (MAD)<input name="old_balance_orig" type="number" min="0" step="0.01" inputmode="decimal"></label>

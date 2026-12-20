@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 from fraudguard.api.core.deps import CLIENT, User, audit, db, rows
 from fraudguard.api.services import passkeys
 from fraudguard.api.services.bills import list_bills, pay_bill
-from fraudguard.api.services.cases import CLOSED, record_client_answer
+from fraudguard.api.services.cases import CLOSED, FINAL_DECISION_SQL, record_client_answer
 from fraudguard.api.services.notifications import CONFIRM_DECISIONS
 from fraudguard.api.services.payments import (
     PaymentIn,
@@ -66,10 +66,13 @@ def my_account(
     key = account_key(user.account_id)
     today = rows(
         conn,
-        """SELECT coalesce(sum(amount) FILTER (WHERE decision = 'APPROVE'), 0) AS spent,
-                  count(*) AS nb,
-                  count(*) FILTER (WHERE decision = 'BLOCK') AS blocked
-           FROM live_scores WHERE account_key = %s AND event_ts >= date_trunc('day', now())""",
+        f"""SELECT coalesce(sum(amount) FILTER
+                     (WHERE decision = 'APPROVE' AND type <> 'CASH_IN'), 0) AS spent,
+                   count(*) AS nb,
+                   count(*) FILTER (WHERE decision = 'BLOCK') AS blocked
+            FROM (SELECT h.amount, h.type, {FINAL_DECISION_SQL} AS decision
+                  FROM live_scores h LEFT JOIN cases c USING (transaction_id)
+                  WHERE h.account_key = %s AND h.event_ts >= date_trunc('day', now())) t""",  # noqa: S608
         (key,),
     )
     info["today"] = today[0] if today else {"spent": 0, "nb": 0, "blocked": 0}
@@ -88,13 +91,16 @@ def my_transactions(
 ) -> dict[str, Any]:
     """Historique personnel (temps réel + historique consolidé), du plus récent au plus ancien.
 
-    Sans filtre, les paiements envoyés et pas encore décidés apparaissent « En cours d'analyse »."""
+    La décision affichée est la décision finale (verdict de l'analyste s'il existe). Sans filtre,
+    les paiements envoyés et pas encore décidés apparaissent « En cours d'analyse »."""
     key = account_key(user.account_id)
-    decided = """SELECT transaction_id, event_ts, type, amount, channel, location, decision
-                 FROM transactions_history WHERE account_key = %s"""
+    decided = f"""SELECT h.transaction_id, h.event_ts, h.type, h.amount, h.channel, h.location,
+                         {FINAL_DECISION_SQL} AS decision
+                  FROM transactions_history h LEFT JOIN cases c USING (transaction_id)
+                  WHERE h.account_key = %s"""  # noqa: S608 - expression fixe
     params: list[Any] = [key]
     if decision:
-        source = decided + " AND decision = %s"
+        source = f"{decided} AND {FINAL_DECISION_SQL} = %s"
         params.append(decision)
     else:
         source = f"""{decided} UNION ALL

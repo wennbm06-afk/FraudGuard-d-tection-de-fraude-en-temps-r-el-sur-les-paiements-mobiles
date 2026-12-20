@@ -70,9 +70,9 @@ Sur le PC, ouvrir **http://localhost:8070** (et non 127.0.0.1 : une adresse IP n
 | | Journal d'audit | connexions, échecs, modifications de règles, de listes, de dossiers |
 | | Supervision | état de PostgreSQL, Kafka (messages, retard du consommateur), MLflow, MinIO, couche speed, producteur |
 | Client (mobile) | Accueil | plafond journalier restant, dernières opérations, opérations bloquées du jour |
-| | Payer / Envoyer | saisie, verdict en direct (acceptée, en vérification, refusée) et temps de réponse |
+| | Payer / Envoyer | les 5 types PaySim (paiement, envoi, retrait, dépôt, prélèvement ; un dépôt crédite le solde et ne consomme pas le plafond) ; saisie, verdict en direct (acceptée, en vérification, refusée) et temps de réponse |
 | | Historique | opérations et statut (sans score ni règle : information réservée à la banque) |
-| | Accueil / Alertes | **« Est-ce bien vous ? »** sur chaque opération retenue ou bloquée : « oui » (signé par biométrie si une passkey existe) ou « non » |
+| | Alertes | **« Est-ce bien vous ? »** sur chaque opération retenue ou bloquée : « oui » (signé par biométrie si une passkey existe) ou « non » |
 | | Alertes | notifications : opération retenue ou refusée, résultat de la vérification ; aussi en **push** sur l'appareil |
 | | Profil | informations du compte, notifications push, passkeys, mot de passe |
 
@@ -81,13 +81,13 @@ La décision combine le **score du modèle** et des **règles métier** paramét
 
 | Code | Règle | Action par défaut |
 |---|---|---|
-| R01_PLAFOND | montant > facteur × plafond journalier du client | BLOCK |
+| R01_PLAFOND | montant sortant > facteur × plafond journalier (hors dépôts et hors historique PaySim, dont les montants ne sont pas à l'échelle des plafonds simulés) | BLOCK |
 | R02_COMPTE_BLOQUE | compte émetteur bloqué ou suspendu (CDC `bank.accounts`) | BLOCK |
-| R03_MONTANT_ELEVE | TRANSFER/CASH_OUT ≥ 200 000 MAD | REVIEW |
+| R03_MONTANT_ELEVE | TRANSFER/CASH_OUT ≥ 500 000 MAD | REVIEW |
 | R04_VELOCITE | plus de 5 opérations dans l'heure | REVIEW |
-| R05_NOUVEAU_BENEFICIAIRE | premier envoi vers ce bénéficiaire ≥ 50 000 MAD | REVIEW |
-| R06_VIDAGE_COMPTE | opération ≥ 95 % du solde | REVIEW |
-| R07_HORAIRE_NOCTURNE | entre 0 h et 5 h, ≥ 20 000 MAD | REVIEW |
+| R05_NOUVEAU_BENEFICIAIRE | premier envoi vers ce bénéficiaire ≥ 500 000 MAD (hors dépôts) | REVIEW |
+| R06_VIDAGE_COMPTE | TRANSFER/CASH_OUT entre 95 % et 100 % du solde, ≥ 10 000 MAD | REVIEW |
+| R07_HORAIRE_NOCTURNE | TRANSFER/CASH_OUT entre 0 h et 5 h (UTC), ≥ 20 000 MAD | REVIEW |
 | R08_NOUVEAU_CLIENT | client de moins de 30 jours, ≥ 20 000 MAD | REVIEW |
 | R09_LISTE_NOIRE | compte ou bénéficiaire en liste noire | BLOCK |
 | W01_LISTE_BLANCHE | bénéficiaire de confiance : neutralise les règles REVIEW | (jamais de blocage) |
@@ -125,7 +125,7 @@ est tracé dans MLflow (`analyst_labels`).
 
 ## « Est-ce bien vous ? » (confirmation par le titulaire)
 Pour une décision REVIEW ou BLOCK, le client reçoit une notification (application + push) qui lui demande s'il est
-l'auteur de l'opération ; la question apparaît en tête de l'Accueil et dans Alertes.
+l'auteur de l'opération ; la question apparaît uniquement dans Alertes (pas sur l'Accueil).
 
 | Réponse | Effet |
 |---|---|
@@ -156,7 +156,9 @@ décision reste à l'analyste, qui voit si la réponse a été signée par biom�
 eau, internet, téléphonie, assurance), émises par des marchands de la base (catégories « factures » et « telecom »),
 de façon déterministe (graine + mois). Dans l'application client, « Payer » publie un paiement marchand dans Kafka :
 la facture passe « Paiement en cours », puis selon la décision de la couche speed « Payée » (APPROVE),
-« Paiement en vérification » (REVIEW) ou « Paiement refusé » (BLOCK, à régler de nouveau). Routes :
+« Paiement en vérification » (REVIEW) ou « Paiement refusé » (BLOCK, à régler de nouveau). Le verdict de
+l'analyste remplace la décision automatique dans les factures, l'historique et le plafond du client
+(`FINAL_DECISION_SQL`) : opération légitime → « Payée », fraude confirmée → à régler. Routes :
 `GET /api/me/bills`, `POST /api/me/bills/{id}/pay`.
 
 ## Application mobile Expo (`mobile/`)

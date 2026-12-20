@@ -3,6 +3,7 @@
 Payer une facture publie un paiement marchand dans Kafka (même circuit qu'un paiement saisi) ;
 la facture passe en PENDING puis, d'après la décision de la couche speed :
 APPROVE -> PAID, BLOCK -> UNPAID (paiement refusé), REVIEW -> reste PENDING (vérification).
+Le verdict de l'analyste remplace ensuite cette décision (légitime -> PAID, fraude -> UNPAID).
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from typing import Any
 import psycopg
 from fastapi import HTTPException
 
+from fraudguard.api.services.cases import FINAL_DECISION_SQL
 from fraudguard.api.services.payments import PaymentIn, publish_payment, record_request
 from fraudguard.common.config import Settings
 from fraudguard.common.reference import REGIONS
@@ -20,8 +22,8 @@ BILL_LABEL = {"UNPAID": "À payer", "PENDING": "Paiement en cours", "PAID": "Pay
 
 
 def next_status(status: str, decision: str | None) -> str:
-    """Statut d'une facture en paiement après la décision (None : pas encore décidée)."""
-    if status != "PENDING" or decision is None:
+    """Statut d'une facture dont le paiement a été décidé (None : pas encore décidé)."""
+    if status == "PAID" or decision is None:
         return status
     return {"APPROVE": "PAID", "BLOCK": "UNPAID"}.get(decision, "PENDING")
 
@@ -32,38 +34,33 @@ def biller_dest(merchant_id: str) -> str:
 
 
 def _sync_pending(bank: psycopg.Connection, analytics: psycopg.Connection, account_id: str) -> None:
-    """Applique aux factures en cours de paiement les décisions déjà prises par la couche speed."""
-    pending = bank.execute(
-        "SELECT bill_id, transaction_id FROM bills WHERE account_id = %s AND status = 'PENDING'",
+    """Applique aux factures non réglées la décision finale (couche speed, puis analyste)."""
+    attempts = bank.execute(
+        """SELECT bill_id, transaction_id, status, last_decision FROM bills
+           WHERE account_id = %s AND status <> 'PAID' AND transaction_id IS NOT NULL""",
         (account_id,),
     ).fetchall()
-    if not pending:
+    if not attempts:
         return
-    ids = [tx for _, tx in pending if tx]
     decisions = {
-        r[0]: r[1]
+        r["transaction_id"]: r["decision"]  # connexion analytics en dict_row (api/core/deps.py)
         for r in analytics.execute(
-            """SELECT transaction_id, decision FROM transactions_history
-               WHERE transaction_id = ANY(%s)""",
-            (ids,),
+            f"""SELECT h.transaction_id, {FINAL_DECISION_SQL} AS decision
+                FROM transactions_history h LEFT JOIN cases c USING (transaction_id)
+                WHERE h.transaction_id = ANY(%s)""",  # noqa: S608 - expression fixe
+            ([a[1] for a in attempts],),
         ).fetchall()
     }
-    for bill_id, tx in pending:
+    for bill_id, tx, status, last_decision in attempts:
         decision = decisions.get(tx)
-        if decision is None:
-            continue  # pas encore traitée par la couche speed
-        status = next_status("PENDING", decision)
-        if status == "PENDING":  # REVIEW : reste en cours, l'analyste tranche
-            bank.execute(
-                "UPDATE bills SET last_decision = %s WHERE bill_id = %s", (decision, bill_id)
-            )
-            continue
+        if decision is None or decision == last_decision:
+            continue  # pas encore traitée par la couche speed, ou déjà appliquée
+        new_status = next_status(status, decision)
         bank.execute(
             """UPDATE bills SET status = %s, last_decision = %s,
-                      paid_at = CASE WHEN %s = 'PAID' THEN now() ELSE NULL END,
-                      transaction_id = CASE WHEN %s = 'PAID' THEN transaction_id END
-               WHERE bill_id = %s""",
-            (status, decision, status, status, bill_id),
+                      paid_at = CASE WHEN %s = 'PAID' THEN now() END
+               WHERE bill_id = %s AND transaction_id = %s""",  # sauf si repayée entre-temps
+            (new_status, decision, new_status, bill_id, tx),
         )
     bank.commit()
 

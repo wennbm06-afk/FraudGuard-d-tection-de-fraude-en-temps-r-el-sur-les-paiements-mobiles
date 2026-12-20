@@ -31,6 +31,12 @@ export async function bills(view, ctx) {
     const paid = data.items.filter((b) => b.status === "PAID");
     view.innerHTML = `<h2 style="margin-bottom:6px">Mes factures</h2>
       <p class="muted small" style="margin:0 0 14px">${data.to_pay ? `${data.to_pay} facture(s) à payer · ${mad(data.to_pay_amount)}` : "Aucune facture à payer"}</p>
+      <details class="card small"><summary><b>Comment ça marche ?</b></summary>
+        <p style="margin:8px 0 0">Vos factures du mois (électricité, eau, internet, téléphone, assurance) arrivent ici automatiquement.
+        Quand vous appuyez sur « Payer », le paiement passe par le contrôle anti-fraude :</p>
+        <ul style="margin:6px 0 0;padding-left:18px"><li><b>accepté</b> : la facture passe à « Payée » ;</li>
+        <li><b>à vérifier</b> : elle reste « Paiement en vérification » jusqu'à la décision de notre équipe ;</li>
+        <li><b>refusé</b> : elle est de nouveau à régler.</li></ul></details>
       ${open.length ? open.map(billCard).join("") : `<div class="card empty">Toutes vos factures sont réglées</div>`}
       ${paid.length ? `<h3 class="mt" style="margin-bottom:8px">Payées récemment</h3>${paid.map(billCard).join("")}` : ""}`;
     $$("[data-pay]", view).forEach((btn) => btn.addEventListener("click", async () => {
