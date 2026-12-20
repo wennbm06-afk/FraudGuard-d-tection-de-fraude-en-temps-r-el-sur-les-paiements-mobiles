@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 
@@ -50,7 +50,7 @@ def test_batch_replaces_speed_and_speed_never_overwrites_batch(spark, tmp_path):
     assert _scores(spark, path)["t1"] == ("batch", 0.7)
 
     late_speed = spark.createDataFrame([_row("t1", 0.1, "speed"), _row("t3", 0.6, "speed")], SCHEMA)
-    merge_scores(spark, late_speed, path)
+    merge_scores(spark, late_speed, path, dates={TS.date()})
     got = _scores(spark, path)
     assert got["t1"] == ("batch", 0.7)  # le batch fait foi
     assert got["t3"] == ("speed", 0.6)  # nouvelle transaction insérée
@@ -63,6 +63,19 @@ def test_merge_is_idempotent(spark, tmp_path):
     merge_scores(spark, batch, path)
     merge_scores(spark, batch, path)
     assert spark.read.format("delta").load(path).count() == 1
+
+
+def test_batch_purges_only_orphan_batch_scores_of_closed_periods(spark, tmp_path):
+    path = str(tmp_path / "fraud_scores")
+    initial = [_row("t1", 0.7, "batch"), _row("ancien", 0.9, "batch"), _row("app", 0.2, "speed")]
+    merge_scores(spark, spark.createDataFrame(initial, SCHEMA), path)
+    batch = spark.createDataFrame([_row("t1", 0.6, "batch", "2")], SCHEMA)
+
+    merge_scores(spark, batch, path, orphans_before=date(2026, 11, 2))  # période non clôturée
+    assert set(_scores(spark, path)) == {"t1", "ancien", "app"}
+
+    merge_scores(spark, batch, path, orphans_before=date(2026, 11, 3))
+    assert _scores(spark, path) == {"t1": ("batch", 0.6), "app": ("speed", 0.2)}
 
 
 def test_kpi(spark):

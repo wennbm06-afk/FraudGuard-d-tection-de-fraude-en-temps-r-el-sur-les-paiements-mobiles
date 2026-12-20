@@ -70,9 +70,9 @@ flowchart LR
 | Bronze | Copie brute, append ou overwrite idempotent, colonnes de lignage | `ingestion/bronze_*.py` |
 | Silver | `common/rules.py` (rejets, déduplication), `common/pii.py` (SHA-256 salé), CDC appliqué par MERGE ordonné, validation GX bloquante | `silver/` |
 | Gold | `common/features.py` (fenêtre 1 h par compte, nouveau bénéficiaire, référentiel), cube `GROUP BY CUBE`, scores, KPI | `gold/` |
-| Batch | DAG `fraudguard_nightly` : recalcule tout l'historique, réentraîne, promeut le champion si meilleur AUC-PR, rescore les périodes closes | `dags/` |
+| Batch | DAG `fraudguard_nightly` : recalcule tout l'historique, réentraîne, promeut le candidat si son AUC-PR dépasse celle du champion **sur le même jeu de test**, rescore les périodes closes | `dags/` |
 | Speed | Kafka → `foreachBatch` : mêmes fonctions `common/`, modèle `models:/fraudguard-model@champion` rechargé à chaud, alertes Kafka | `speed/score_stream.py` |
-| Réconciliation | `MERGE` sur `transaction_id` : un score `batch` remplace toujours, un score `speed` n'écrase jamais un `batch` | `ml/scoring.py`, `gold/reconcile.py` |
+| Réconciliation | `MERGE` sur `transaction_id` : un score `batch` remplace toujours, un score `speed` n'écrase jamais un `batch` ; le batch supprime ses scores orphelins (transaction absente du recalcul) | `ml/scoring.py`, `gold/reconcile.py` |
 | Service | Copie PostgreSQL légère de Gold (pas de JVM dans l'API), API REST, flux SSE des alertes, PWA installable | `gold/serving.py`, `api/` |
 
 ## Pourquoi Lambda plutôt que Kappa ?

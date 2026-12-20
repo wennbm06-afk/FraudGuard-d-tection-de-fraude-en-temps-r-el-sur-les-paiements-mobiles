@@ -1,7 +1,7 @@
 {
   "expectations": [
     {
-      "id": "7d6e5897-c986-4b36-ab79-9d33a574d6e8",
+      "id": "eba598c7-47c2-4f98-9a2d-75ef8bc78353",
       "kwargs": {
         "column": "transaction_id"
       },
@@ -11,7 +11,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "c5989840-653f-4c74-9e7e-963b2f223e2e",
+      "id": "b3c84185-747c-41e4-8ff0-b37baa35de21",
       "kwargs": {
         "column": "event_ts"
       },
@@ -21,7 +21,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "56f16890-0660-4aa9-b626-8380684bf43c",
+      "id": "233fa960-95f6-44e9-b52a-9cee631763a1",
       "kwargs": {
         "column": "type"
       },
@@ -31,7 +31,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "ed194d4b-8968-471a-80f8-0032607f8079",
+      "id": "d2e2d5a1-cc77-45e8-8dfc-6b4e88384755",
       "kwargs": {
         "column": "amount"
       },
@@ -41,7 +41,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "5d221b79-f7b9-4d77-9cfb-152e5e3602f4",
+      "id": "15aaf265-219a-4945-b40a-7233b378d03f",
       "kwargs": {
         "column": "account_key"
       },
@@ -51,7 +51,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "1ab36628-1e6d-41ff-9d26-daaef967f5b4",
+      "id": "b4af4ebd-74c7-45c3-be1d-61e574e31a97",
       "kwargs": {
         "column": "is_fraud"
       },
@@ -61,7 +61,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "b61aea11-0e13-4bcb-a3ce-aa421797d585",
+      "id": "14f4635f-0b04-481e-8053-8d2cf58136f7",
       "kwargs": {
         "column": "_source"
       },
@@ -71,7 +71,7 @@
       "type": "expect_column_values_to_not_be_null"
     },
     {
-      "id": "08c7535d-897a-49b7-8cb8-d2de92ce75be",
+      "id": "9e9515fe-d913-4b1d-a96d-48bf0473c42d",
       "kwargs": {
         "column": "transaction_id"
       },
@@ -81,7 +81,7 @@
       "type": "expect_column_values_to_be_unique"
     },
     {
-      "id": "a50ee914-e010-4c4d-8f20-c1c2f8aa4d1b",
+      "id": "454fd2dd-ecf9-4e20-a7af-bc80b75fb31e",
       "kwargs": {
         "column": "type",
         "value_set": [
@@ -98,7 +98,7 @@
       "type": "expect_column_values_to_be_in_set"
     },
     {
-      "id": "6494a7e9-15c5-4036-958d-84b337ddbab3",
+      "id": "65738fe4-80e8-4265-a8fe-b5f9847a6944",
       "kwargs": {
         "column": "is_fraud",
         "value_set": [
@@ -112,7 +112,7 @@
       "type": "expect_column_values_to_be_in_set"
     },
     {
-      "id": "72fb26a6-dfc7-43d6-abe4-43bee38a03a9",
+      "id": "57f17170-6c58-4cc1-8bed-a24d7c688c6d",
       "kwargs": {
         "column": "amount",
         "max_value": 100000000.0,
@@ -124,7 +124,7 @@
       "type": "expect_column_values_to_be_between"
     },
     {
-      "id": "98ebad59-5301-41b3-a8de-b448417e9735",
+      "id": "576e3752-498b-46ae-b27f-20057f9ab211",
       "kwargs": {
         "column": "account_key",
         "regex": "^[0-9a-f]{64}$"
@@ -135,7 +135,7 @@
       "type": "expect_column_values_to_match_regex"
     },
     {
-      "id": "5954981d-e265-486b-b3e2-e75fa9ff6007",
+      "id": "82a0a0b4-5fdc-41d2-844e-c9de9c49ae55",
       "kwargs": {
         "column": "_source",
         "value_set": [
@@ -149,7 +149,7 @@
       "type": "expect_column_values_to_be_in_set"
     },
     {
-      "id": "8669d7ad-cae7-4b30-8974-094864e9e1e9",
+      "id": "c2717869-6c64-4630-997a-604f436bf472",
       "kwargs": {
         "column": "new_balance_orig",
         "min_value": 0.0,
@@ -161,7 +161,7 @@
       "type": "expect_column_values_to_be_between"
     },
     {
-      "id": "0beab399-a130-479e-a02f-441b504eded5",
+      "id": "ffb31591-094d-46f3-86fe-3d94a690e67b",
       "kwargs": {
         "column_A": "old_balance_orig",
         "column_B": "new_balance_orig",
@@ -176,7 +176,7 @@
       "type": "expect_column_pair_values_a_to_be_greater_than_b"
     },
     {
-      "id": "581e2850-f2bd-4115-9410-4b16cf218338",
+      "id": "31f43a93-f4df-47ca-8dac-f84e50d669b0",
       "kwargs": {
         "column": "location",
         "value_set": [
@@ -200,7 +200,7 @@
       "type": "expect_column_values_to_be_in_set"
     }
   ],
-  "id": "e8005597-f650-460e-82fb-8992378488c6",
+  "id": "c50772f8-3ba0-4b49-bd65-e0e351806c0b",
   "meta": {
     "great_expectations_version": "1.3.0"
   },

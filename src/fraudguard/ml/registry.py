@@ -60,10 +60,20 @@ def champion_metric(client: MlflowClient, name: str = MODEL_NAME) -> tuple[str |
 
 
 def promote_if_better(
-    client: MlflowClient, version: str, candidate_metric: float, name: str = MODEL_NAME
+    client: MlflowClient,
+    version: str,
+    candidate_metric: float,
+    name: str = MODEL_NAME,
+    current_metric: float | None = None,
 ) -> bool:
-    """Pose l'alias champion sur `version` seulement si son AUC-PR dépasse celle du champion."""
-    current_version, current_metric = champion_metric(client, name)
+    """Pose l'alias champion sur `version` seulement si son AUC-PR dépasse celle du champion.
+
+    `current_metric` : AUC-PR du champion recalculée sur le jeu de test du candidat ; à défaut,
+    celle de son propre run (comparable seulement si les données sont les mêmes).
+    """
+    current_version, recorded_metric = champion_metric(client, name)
+    if current_metric is None:
+        current_metric = recorded_metric
     if candidate_metric > current_metric:
         client.set_registered_model_alias(name, CHAMPION, version)
         logger.info(

@@ -8,7 +8,7 @@
 #>
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('help', 'setup', 'env', 'up-core', 'up-ui', 'check', 'up-ml', 'up-orch', 'up-viz', 'up-gov',
+    [ValidateSet('help', 'setup', 'env', 'up-core', 'up-demo', 'demo', 'demo-check', 'demo-100', 'demo-stop', 'up-ui', 'check', 'up-ml', 'up-orch', 'up-viz', 'up-gov',
                  'up-app', 'api', 'mlflow-local', 'speed', 'expo', 'vapid-key', 'down', 'ps', 'test', 'lint', 'format', 'clean')]
     [string]$Task = 'help'
 )
@@ -66,10 +66,31 @@ function New-EnvFile {
     }
 }
 
+$DemoPids = Join-Path $PSScriptRoot '.demo_pids'
+
+function Start-DemoWindow {
+    param([string]$Name)
+    $logs = New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot 'logs')
+    $proc = Start-Process powershell.exe -PassThru -WindowStyle Minimized -ArgumentList @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", $Name) `
+        -RedirectStandardOutput "$logs\demo-$Name.log" -RedirectStandardError "$logs\demo-$Name.err.log"
+    Add-Content -Path $DemoPids -Value "$($proc.Id) $($proc.StartTime.Ticks)" -Encoding ascii
+}
+
+function Wait-Port {
+    param([int]$Port, [string]$Label, [int]$TimeoutSec = 180)
+    $limit = (Get-Date).AddSeconds($TimeoutSec)
+    while ((Get-Date) -lt $limit) {
+        $client = New-Object System.Net.Sockets.TcpClient
+        try { $client.Connect('127.0.0.1', $Port); Write-Host "$Label : prêt"; return } catch { Start-Sleep -Seconds 1 } finally { $client.Close() }
+    }
+    throw "$Label ne répond pas sur le port $Port (voir logs\demo-*.err.log), puis .\tasks.ps1 demo-stop"
+}
+
 switch ($Task) {
     'help' {
         Get-Help $PSCommandPath -Examples
-        Write-Host 'Tâches : setup env up-core up-ui check up-ml up-orch up-viz up-gov up-app api mlflow-local speed expo vapid-key down ps test lint format clean'
+        Write-Host 'Tâches : setup env up-core up-demo demo demo-check demo-100 demo-stop up-ui check up-ml up-orch up-viz up-gov up-app api mlflow-local speed expo vapid-key down ps test lint format clean'
     }
     'setup' {
         New-EnvFile
@@ -81,6 +102,35 @@ switch ($Task) {
     }
     'env' { New-EnvFile }
     'up-core' { New-EnvFile; Invoke-Native 'docker' ($Compose + @('--profile', 'core', 'up', '-d')) }
+    # Démonstration sur 8 Go : sans Kafka Connect/Debezium (768 Mo), inutile pour scorer un paiement
+    'up-demo' { New-EnvFile; Invoke-Native 'docker' ($Compose + @('--profile', 'core', 'up', '-d', '--wait', 'kafka', 'postgres', 'minio')) }
+    'demo' {
+        # Démonstration complète en une commande (PC de 8 Go) : une fenêtre réduite par service
+        if (Test-Path $DemoPids) { throw 'Démo déjà lancée : .\tasks.ps1 demo-stop' }
+        New-EnvFile
+        Invoke-Native 'docker' ($Compose + @('--profile', 'core', 'up', '-d', '--wait', 'kafka', 'postgres', 'minio'))
+        Start-DemoWindow 'mlflow-local'
+        Wait-Port 5000 'MLflow'
+        Start-DemoWindow 'api'
+        Wait-Port 8070 'Application'
+        Start-DemoWindow 'speed'
+        Wait-Port 8001 'Scoring temps réel' 900
+        Write-Host 'Application : http://localhost:8070 ; vérification : .\tasks.ps1 demo-check'
+    }
+    'demo-check' { Invoke-Native $Py @('scripts/check_demo.py') }  # 3 paiements, décision et délai
+    'demo-100' { Invoke-Native $Py @('scripts/demo_100.py') }      # 100 paiements PaySim étiquetés
+    'demo-stop' {
+        # N'arrête que les fenêtres ouvertes par `demo`, puis les conteneurs du projet (données conservées)
+        if (Test-Path $DemoPids) {
+            foreach ($line in Get-Content $DemoPids) {
+                $id, $started = $line -split ' '
+                $proc = Get-Process -Id $id -ErrorAction SilentlyContinue
+                if ($proc -and $proc.StartTime.Ticks -eq [long]$started) { & taskkill.exe /T /F /PID $id | Out-Null }
+            }
+            Remove-Item $DemoPids
+        }
+        Invoke-Native 'docker' ($Compose + @('--profile', 'core', 'stop'))
+    }
     'up-ui' { New-EnvFile; Invoke-Native 'docker' ($Compose + @('--profile', 'core', '--profile', 'ui', 'up', '-d')) }
     'check' {
         # Git Bash (et non le bash de WSL) pour exécuter le script de vérification

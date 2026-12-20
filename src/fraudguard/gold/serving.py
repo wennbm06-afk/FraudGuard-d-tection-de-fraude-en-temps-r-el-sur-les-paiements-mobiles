@@ -172,6 +172,30 @@ def run(spark: SparkSession, settings: Settings) -> dict[str, int]:
             conn.execute("CREATE INDEX ON fraud_scores (event_ts DESC)")
             conn.execute("CREATE INDEX ON fraud_scores (account_key, event_ts DESC)")
             conn.execute("CREATE INDEX ON fraud_scores (decision, score DESC)")
+            # Statistiques par règle calculées une fois par export (tableau de bord instantané)
+            conn.execute("DROP TABLE IF EXISTS rule_stats")
+            conn.execute(
+                """CREATE TABLE rule_stats AS
+                   SELECT code, count(*) AS hits,
+                          count(*) FILTER (WHERE is_fraud = 1) AS true_frauds
+                   FROM fraud_scores
+                   CROSS JOIN LATERAL unnest(string_to_array(nullif(rule_hits, ''), ',')) AS code
+                   GROUP BY code"""
+            )
+            # Dossiers jamais traités dont la transaction n'est plus suspecte après le recalcul
+            stale = conn.execute(
+                """DELETE FROM cases c
+                   WHERE c.status = 'NEW' AND c.assignee IS NULL AND c.client_answer IS NULL
+                     AND NOT EXISTS (SELECT 1 FROM case_events e
+                                     WHERE e.transaction_id = c.transaction_id)
+                     AND NOT EXISTS (SELECT 1 FROM fraud_scores f
+                                     WHERE f.transaction_id = c.transaction_id
+                                       AND f.decision IN ('REVIEW', 'BLOCK'))
+                     AND NOT EXISTS (SELECT 1 FROM live_scores l
+                                     WHERE l.transaction_id = c.transaction_id
+                                       AND l.decision IN ('REVIEW', 'BLOCK'))"""
+            ).rowcount
+            logger.info("Dossiers périmés retirés : %d", stale)
             # Un dossier d'enquête par transaction mise en vérification ou bloquée (idempotent).
             opened = conn.execute(
                 """INSERT INTO cases (transaction_id, priority, opened_at)
@@ -186,6 +210,13 @@ def run(spark: SparkSession, settings: Settings) -> dict[str, int]:
 
         refresh_history_view(conn)
         conn.commit()
+        conn.autocommit = True
+        for table in (
+            "fraud_scores",
+            "cases",
+            "live_scores",
+        ):  # sans parallélisme : 64 Mo de /dev/shm
+            conn.execute(sql.SQL("VACUUM (ANALYZE, PARALLEL 0) {}").format(sql.Identifier(table)))
     return counts
 
 

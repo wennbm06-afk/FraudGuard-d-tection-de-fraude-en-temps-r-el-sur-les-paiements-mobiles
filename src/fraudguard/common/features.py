@@ -3,11 +3,13 @@
 Fenêtre d'une heure par compte, deux implémentations au résultat identique (testé) :
 - batch : `add_window_features(df)` sur tout l'historique (fenêtre glissante Spark) ;
 - speed : `add_window_features_streaming(batch, history)` dans foreachBatch, qui ajoute au
-  micro-batch l'historique récent lu dans silver.transactions, applique LA MÊME fonction de
+  micro-batch l'historique récent gardé en mémoire (speed/state.py), applique LA MÊME fonction de
   fenêtre, puis ne garde que les lignes du micro-batch.
 """
 
 from __future__ import annotations
+
+from collections.abc import Sequence
 
 from pyspark.sql import DataFrame, Window
 from pyspark.sql import functions as F
@@ -43,6 +45,17 @@ CHANNEL_VALUES = CHANNELS
 
 def _event_ms() -> F.Column:
     return (F.col("event_ts").cast("double") * 1000).cast("long")
+
+
+def sample_accounts(df: DataFrame, share: float, keep: Sequence[str] = ()) -> DataFrame:
+    """Garde une part déterministe des comptes, avec TOUT leur historique (fenêtres exactes).
+
+    `keep` : clés de comptes toujours conservées (compte client de démonstration).
+    """
+    if share >= 1.0:
+        return df
+    bucket = F.pmod(F.hash("account_key"), F.lit(10_000))
+    return df.where((bucket < int(share * 10_000)) | F.col("account_key").isin(list(keep)))
 
 
 def add_static_features(df: DataFrame) -> DataFrame:
@@ -107,18 +120,9 @@ def add_window_features_streaming(
     return computed.select(*cols, "tx_count_1h", "tx_amount_1h", "is_new_beneficiary")
 
 
-def recent_history(silver: DataFrame, batch: DataFrame) -> DataFrame:
-    """Transactions Silver des comptes du micro-batch dans l'heure précédant son début."""
-    bounds = batch.agg(F.min("event_ts").alias("lo")).first()
-    if bounds is None or bounds["lo"] is None:
-        return silver.limit(0)
-    accounts = batch.select("account_key").distinct()
-    lo = F.lit(bounds["lo"]) - F.expr("INTERVAL 1 HOUR")
-    return (
-        silver.where(F.col("event_ts") >= lo)
-        .join(accounts, "account_key", "left_semi")
-        .join(batch.select("transaction_id"), "transaction_id", "left_anti")
-    )
+def pair_index(df: DataFrame) -> DataFrame:
+    """Empreinte 64 bits du couple compte/bénéficiaire et date en ms (index de la couche speed)."""
+    return df.select(F.xxhash64("account_key", "dest_key").alias("pair"), _event_ms().alias("ms"))
 
 
 def add_customer_features(df: DataFrame, accounts: DataFrame, customers: DataFrame) -> DataFrame:

@@ -215,6 +215,20 @@ def train_one(
         return run.info.run_id, ev, fitted
 
 
+def champion_on_test(client: MlflowClient, test: DataFrame) -> float | None:
+    """AUC-PR du champion actuel sur le jeu de test du candidat (None s'il est indisponible)."""
+    from fraudguard.ml.scoring import load_champion  # import tardif : scoring utilise train
+
+    try:
+        loaded = load_champion(client)
+    except Exception as exc:  # noqa: BLE001 - premier entraînement ou artefact illisible
+        logger.warning("Champion non réévalué (%s)", exc)
+        return None
+    auc_pr = evaluate(loaded.model.transform(test))[0].auc_pr
+    logger.info("Champion version %s sur ce jeu de test : AUC-PR=%.4f", loaded.version, auc_pr)
+    return auc_pr
+
+
 def main(argv: list[str] | None = None) -> None:
     """Point d'entrée : grille d'expériences, enregistrement et promotion du meilleur."""
     setup_logging()
@@ -239,7 +253,9 @@ def main(argv: list[str] | None = None) -> None:
         n_feedback = labels.count() if labels is not None else 0
         logger.info("Étiquettes corrigées par les analystes : %d", n_feedback)
         ANALYST_LABELS["n"] = n_feedback
-        train, test = temporal_split(df)
+        # Seules les colonnes du modèle sont mises en cache (mémoire limitée)
+        used = [*feature_columns(with_balance=True), *CATEGORICAL_FEATURES, "label", "class_weight"]
+        train, test = (part.select(*used) for part in temporal_split(df))
         train.cache()
         test.cache()
         logger.info("Train : %d lignes, test : %d lignes", train.count(), test.count())
@@ -267,7 +283,9 @@ def main(argv: list[str] | None = None) -> None:
         version = mlflow.register_model(f"runs:/{best['run_id']}/model", MODEL_NAME).version
         client.set_model_version_tag(MODEL_NAME, version, "threshold", str(best["threshold"]))
         client.set_model_version_tag(MODEL_NAME, version, "with_balance", str(best["with_balance"]))
-        promote_if_better(client, version, best["auc_pr"])
+        promote_if_better(
+            client, version, best["auc_pr"], current_metric=champion_on_test(client, test)
+        )
     finally:
         spark.stop()
 

@@ -1,0 +1,62 @@
+[
+  {
+    "run_id": "f2014dd5202d4b1aa2afb612aff84814",
+    "model": "lr",
+    "imbalance": "undersample",
+    "with_balance": false,
+    "auc_pr": 0.057165115681844736,
+    "threshold": 0.41857109104074164,
+    "precision": 0.09057301293900184,
+    "recall": 0.18702290076335878,
+    "recall_at_target_precision": 0.0,
+    "tp": 98,
+    "fp": 984,
+    "tn": 254378,
+    "fn": 426
+  },
+  {
+    "run_id": "2161521dcd4a4f38aa71e57f4025f4e9",
+    "model": "gbt",
+    "imbalance": "undersample",
+    "with_balance": false,
+    "auc_pr": 0.2849657820052208,
+    "threshold": 0.9011158498149077,
+    "precision": 0.567741935483871,
+    "recall": 0.33587786259541985,
+    "recall_at_target_precision": 0.0,
+    "tp": 176,
+    "fp": 153,
+    "tn": 255209,
+    "fn": 348
+  },
+  {
+    "run_id": "801dd820f37849b5b8a46acbbfa9cae5",
+    "model": "lr",
+    "imbalance": "undersample",
+    "with_balance": true,
+    "auc_pr": 0.5323824048814266,
+    "threshold": 0.49189419604027795,
+    "precision": 0.9065420560747663,
+    "recall": 0.3702290076335878,
+    "recall_at_target_precision": 0.3702290076335878,
+    "tp": 194,
+    "fp": 20,
+    "tn": 255342,
+    "fn": 330
+  },
+  {
+    "run_id": "a78e0ed76c9845d29217eab3239392f3",
+    "model": "gbt",
+    "imbalance": "undersample",
+    "with_balance": true,
+    "auc_pr": 1.0,
+    "threshold": 0.9669250381965648,
+    "precision": 1.0,
+    "recall": 1.0,
+    "recall_at_target_precision": 1.0,
+    "tp": 524,
+    "fp": 0,
+    "tn": 255362,
+    "fn": 0
+  }
+]

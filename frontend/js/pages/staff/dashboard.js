@@ -26,17 +26,32 @@ export async function dashboard(view, ctx) {
   view.innerHTML = LAYOUT;
   // Le catalogue des libellés de règles n'est pas attendu : KPI et graphiques s'affichent d'abord.
   const catalog = ruleCatalog();
-  const [k, stats, types, regions] = await Promise.all([
-    api("/api/kpi"), api("/api/stats/rules"),
-    api("/api/cube", { query: { level: "type" } }), api("/api/cube", { query: { level: "region" } }),
-  ]);
-  renderKpis(k);
-  renderCharts(k);
-  renderRuleStats(stats, {}); // codes tout de suite, libellés dès que le catalogue arrive
-  catalog.then((c) => renderRuleStats(stats, c));
-  $("#bytype").innerHTML = hbars(types.filter((r) => r.nb_frauds), (r) => label(r.type), (r) => r.fraud_amount, (r) => `${int(r.nb_frauds)} · ${mad(r.fraud_amount)}`);
-  $("#byregion").innerHTML = hbars(regions.slice(0, 8), (r) => r.region, (r) => r.fraud_amount, (r) => `${int(r.nb_frauds)} · ${mad(r.fraud_amount)}`);
   ctx.onScore = addToFeed; // chaque décision temps réel (SSE) s'ajoute au flux
+  const byFraud = (rows, name) => hbars(rows, name, (r) => r.fraud_amount, (r) => `${int(r.nb_frauds)} · ${mad(r.fraud_amount)}`);
+  // Blocs indépendants : chacun s'affiche dès qu'il est prêt, une erreur n'efface pas les autres.
+  await Promise.all([
+    block("#k", api("/api/kpi"), (k) => { renderKpis(k); renderCharts(k); }),
+    block("#rulestats", api("/api/stats/rules"), (stats) => {
+      renderRuleStats(stats, {}); // codes tout de suite, libellés dès que le catalogue arrive
+      catalog.then((c) => renderRuleStats(stats, c)).catch(() => {});
+    }),
+    block("#bytype", api("/api/cube", { query: { level: "type" } }), (rows) => {
+      $("#bytype").innerHTML = byFraud(rows.filter((r) => r.nb_frauds), (r) => label(r.type));
+    }),
+    block("#byregion", api("/api/cube", { query: { level: "region" } }), (rows) => {
+      $("#byregion").innerHTML = byFraud(rows.slice(0, 8), (r) => r.region);
+    }),
+  ]);
+}
+
+async function block(selector, request, render) {
+  try {
+    const data = await request;
+    if ($(selector)) render(data); // page quittée entre-temps : rien à afficher
+  } catch (err) {
+    const el = $(selector);
+    if (el) el.innerHTML = `<div class="empty">Données indisponibles (${esc(err.message)})</div>`;
+  }
 }
 
 function renderKpis({ totals: t, live_24h: live = {} }) {

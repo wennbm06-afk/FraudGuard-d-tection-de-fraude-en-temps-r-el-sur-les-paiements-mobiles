@@ -189,10 +189,10 @@ data/raw/            PaySim (gitignoré)
 | 1 | Infrastructure Docker Compose | ✅ (profil core validé) |
 | 2 | Clients Faker + CDC Debezium | ✅ |
 | 3 | Producteur Kafka | ✅ sur échantillon synthétique (à rejouer sur PaySim) |
-| 4 | Bronze | ✅ sur échantillon (comptage PaySim 6 362 620 à faire) |
-| 5 | Silver + Great Expectations | ✅ sur échantillon |
-| 6 | Features + cube Gold | ✅ (331 944 features, 9 298 cellules de cube sur l'échantillon) |
-| 7 | ML + MLflow | ✅ LR/GBT, avec/sans soldes, alias `champion`, rétroaction des analystes |
+| 4 | Bronze | ✅ PaySim complet : 6 362 620 lignes |
+| 5 | Silver + Great Expectations | ✅ PaySim complet : 6 348 609 transactions, 1 222 rejets, 23 règles de qualité sur 23 |
+| 6 | Features + cube Gold | ✅ 20 % des comptes (`GOLD_ACCOUNT_SHARE`) : 1 271 432 features, 8 925 cellules de cube |
+| 7 | ML + MLflow | ✅ LR/GBT, avec/sans soldes, alias `champion` (GBT sans soldes, AUC-PR 0,285) : [ml_results.md](docs/ml_results.md) |
 | 8 | Speed + réconciliation | ✅ règles métier + listes + explicabilité, `MERGE` batch/speed |
 | 9 | Airflow | ✅ DAG `fraudguard_nightly` et `fraudguard_maintenance` |
 | 10 | Dashboards et supervision | ✅ Grafana (9 panneaux), Superset sur `analytics`, écran Supervision |

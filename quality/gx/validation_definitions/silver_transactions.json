@@ -1,11 +1,11 @@
 {
   "data": {
     "asset": {
-      "id": "276ea545-5c14-49eb-a467-9cd693a072e4",
+      "id": "c8b0d3c3-0ac5-4060-864f-75fc4756214d",
       "name": "transactions"
     },
     "batch_definition": {
-      "id": "c7d5c7e5-02ba-4a2a-b99f-fb003acd1190",
+      "id": "d3f667fd-8db6-4350-9c5d-bb0d73c4f712",
       "name": "whole"
     },
     "datasource": {
@@ -13,10 +13,10 @@
       "name": "silver"
     }
   },
-  "id": "47e31e70-cac6-4e53-b3e9-ec7a01b135a2",
+  "id": "8866f1dd-1978-42f9-ac71-523456c287cd",
   "name": "silver_transactions",
   "suite": {
-    "id": "e8005597-f650-460e-82fb-8992378488c6",
+    "id": "c50772f8-3ba0-4b49-bd65-e0e351806c0b",
     "name": "silver_transactions"
   }
 }

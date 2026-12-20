@@ -1,9 +1,13 @@
 # Limites du prototype
 
 ## Scores speed provisoires
-La couche speed score chaque micro-batch (`foreachBatch`, déclenchement toutes les secondes) avec des features
-de fenêtre calculées sur l'historique récent de `silver.transactions` (`recent_history`) : les transactions encore
-en transit, arrivées en retard ou les mises à jour CDC postérieures au score ne sont pas prises en compte. Le batch nocturne recalcule tout l'historique et **remplace** ces scores par un `MERGE` sur
+La couche speed score chaque micro-batch (`foreachBatch`, déclenchement toutes les secondes) sans lire Delta : les
+bénéficiaires connus et les transactions de la dernière heure sont gardés en mémoire (`speed/state.py`), chargés
+depuis Silver au démarrage puis alimentés par le flux. Après un redémarrage, les transactions reçues depuis la
+dernière mise à jour de Silver manquent donc à la vélocité et aux bénéficiaires connus. Les comptes et clients
+(CDC) sont lus au démarrage. Les scores sont conservés dans `gold.fraud_scores` par un second flux, toutes les
+5 minutes ; l'application les reçoit tout de suite par Kafka.
+Le batch nocturne recalcule tout l'historique et **remplace** ces scores par un `MERGE` sur
 `transaction_id` (`score_source = batch`) pour les périodes clôturées (`--lag-days 1`) : seuls les scores batch font
 foi pour le reporting. Un score speed n'écrase jamais un score batch (condition du `MERGE`).
 

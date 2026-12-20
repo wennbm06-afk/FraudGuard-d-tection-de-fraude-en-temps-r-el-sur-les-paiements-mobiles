@@ -31,11 +31,11 @@ def test_each_rule_triggers(spark):
         NORMAL,
         ("PAYMENT", 9000.0, 1.8, "ACTIVE", 0, 0, 90000.0, 14, 900, 0.01),  # R01 plafond
         ("PAYMENT", 100.0, 0.01, "BLOCKED", 0, 0, 9000.0, 14, 900, 0.01),  # R02 compte bloqué
-        ("TRANSFER", 250000.0, 0.5, "ACTIVE", 0, 0, 900000.0, 14, 900, 0.01),  # R03
+        ("TRANSFER", 600000.0, 0.5, "ACTIVE", 0, 0, 900000.0, 14, 900, 0.01),  # R03
         ("PAYMENT", 100.0, 0.01, "ACTIVE", 7, 0, 9000.0, 14, 900, 0.01),  # R04 vélocité
-        ("PAYMENT", 60000.0, 0.5, "ACTIVE", 0, 1, 900000.0, 14, 900, 0.01),  # R05
+        ("PAYMENT", 600000.0, 0.5, "ACTIVE", 0, 1, 900000.0, 14, 900, 0.01),  # R05
         ("CASH_OUT", 50000.0, 0.5, "ACTIVE", 0, 0, 50000.0, 14, 900, 0.01),  # R06 vidage
-        ("PAYMENT", 30000.0, 0.5, "ACTIVE", 0, 0, 900000.0, 3, 900, 0.01),  # R07 nuit
+        ("CASH_OUT", 30000.0, 0.5, "ACTIVE", 0, 0, 900000.0, 3, 900, 0.01),  # R07 nuit
         ("PAYMENT", 30000.0, 0.5, "ACTIVE", 0, 0, 900000.0, 14, 10, 0.01),  # R08 client récent
     ]
     got = _decide(spark, rows)
@@ -48,6 +48,26 @@ def test_each_rule_triggers(spark):
     assert "R06_VIDAGE_COMPTE" in got["t6"][1]
     assert got["t7"][1] == ["R07_HORAIRE_NOCTURNE"]
     assert got["t8"][1] == ["R08_NOUVEAU_CLIENT"]
+
+
+def test_rules_ignore_deposits_and_amounts_above_balance(spark):
+    rows = [
+        ("CASH_IN", 9000.0, 1.8, "ACTIVE", 0, 1, 100.0, 14, 900, 0.01),  # dépôt : pas de plafond
+        ("CASH_OUT", 50000.0, 0.5, "ACTIVE", 0, 0, 200.0, 14, 900, 0.01),  # > solde : pas un vidage
+    ]
+    assert {d[0] for d in _decide(spark, rows).values()} == {"APPROVE"}
+
+
+def test_limit_rule_skips_paysim_history(spark):
+    df = spark.createDataFrame(
+        [("app", None, "PAYMENT", 9000.0, 1.8, 0.01), ("paysim", 5, "PAYMENT", 9000.0, 1.8, 0.01)],
+        "transaction_id string, step int, type string, amount double, "
+        "amount_to_limit double, score double",
+    )
+    got = {
+        r["transaction_id"]: r["decision"] for r in apply_rules(df, DEFAULT_RULES, 0.8).collect()
+    }
+    assert got == {"app": "BLOCK", "paysim": "APPROVE"}
 
 
 def test_model_score_drives_decision(spark):
@@ -88,8 +108,8 @@ def test_watchlists(spark):
         [
             ("t0", "acc-noir", "d1", "PAYMENT", 10.0, 0.01),  # émetteur en liste noire
             ("t1", "a", "dest-noir", "PAYMENT", 10.0, 0.01),  # bénéficiaire en liste noire
-            ("t2", "a", "dest-confiance", "TRANSFER", 300000.0, 0.01),  # R03 neutralisée
-            ("t3", "a", "dest-confiance", "TRANSFER", 300000.0, 0.99),  # score >= seuil : bloqué
+            ("t2", "a", "dest-confiance", "TRANSFER", 600000.0, 0.01),  # R03 neutralisée
+            ("t3", "a", "dest-confiance", "TRANSFER", 600000.0, 0.99),  # score >= seuil : bloqué
         ],
         cols,
     )

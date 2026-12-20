@@ -1,8 +1,8 @@
 """DAG nocturne FraudGuard (couche batch, qui fait foi).
 
-Silver (CDC + transactions) -> qualité Great Expectations (bloquante) -> features Gold ->
-cube + réentraînement (promotion du champion si meilleur) -> scoring batch des périodes
-closes (réconciliation) -> KPI -> export vers la base de service `analytics`.
+Bronze (CSV, Kafka, CDC) -> Silver (CDC + transactions) -> qualité Great Expectations
+(bloquante) -> features Gold -> cube + réentraînement (champion promu si meilleur) ->
+scoring batch des périodes closes (réconciliation) -> KPI -> export vers `analytics`.
 """
 
 from __future__ import annotations
@@ -31,6 +31,17 @@ with DAG(
     default_args=default_args,
     tags=["fraudguard", "batch"],
 ) as dag:
+    bronze_paysim = BashOperator(
+        task_id="bronze_paysim", bash_command=f"{PY} fraudguard.ingestion.bronze_batch"
+    )
+    # Rattrapage des topics Kafka (transactions, CDC) : lit les offsets non traités puis s'arrête.
+    bronze_kafka = BashOperator(
+        task_id="bronze_transactions",
+        bash_command=f"{PY} fraudguard.ingestion.bronze_stream --available-now",
+    )
+    bronze_cdc = BashOperator(
+        task_id="bronze_cdc", bash_command=f"{PY} fraudguard.ingestion.bronze_cdc --available-now"
+    )
     silver_cdc = BashOperator(task_id="silver_cdc", bash_command=f"{PY} fraudguard.silver.cdc")
     silver_tx = BashOperator(
         task_id="silver_transactions",
@@ -50,4 +61,5 @@ with DAG(
     serving = BashOperator(task_id="export_serving", bash_command=f"{PY} fraudguard.gold.serving")
 
     # Une seule tâche Spark à la fois (16 Go de RAM) : chaîne linéaire.
-    silver_cdc >> silver_tx >> quality >> features >> cube >> train >> reconcile >> kpi >> serving
+    bronze_paysim >> bronze_kafka >> bronze_cdc >> silver_cdc >> silver_tx >> quality
+    quality >> features >> cube >> train >> reconcile >> kpi >> serving

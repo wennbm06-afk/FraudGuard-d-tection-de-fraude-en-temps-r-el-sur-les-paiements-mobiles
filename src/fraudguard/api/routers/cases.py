@@ -42,12 +42,14 @@ def list_cases(
     total = rows(conn, f"SELECT count(*) AS n FROM cases c {clause}", params)  # noqa: S608
     items = rows(
         conn,
-        f"""SELECT c.*, h.event_ts, h.type, h.amount, h.score, h.decision, h.decision_reason,
+        f"""WITH page AS (
+              SELECT c.*, CASE c.priority WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 ELSE 2 END AS rank
+              FROM cases c {clause} ORDER BY rank, c.opened_at DESC, c.transaction_id
+              LIMIT %s OFFSET %s)
+            SELECT c.*, h.event_ts, h.type, h.amount, h.score, h.decision, h.decision_reason,
                    h.rule_hits, h.account_key, h.channel, h.location, h.score_source
-            FROM cases c LEFT JOIN transactions_history h USING (transaction_id) {clause}
-            ORDER BY CASE c.priority WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 ELSE 2 END,
-                     h.event_ts DESC NULLS LAST
-            LIMIT %s OFFSET %s""",  # noqa: S608 - clauses fixes
+            FROM page c LEFT JOIN transactions_history h USING (transaction_id)
+            ORDER BY c.rank, c.opened_at DESC, c.transaction_id""",  # noqa: S608 - clauses fixes
         [*params, page_size, (page - 1) * page_size],
     )
     return {"total": total[0]["n"] if total else 0, "items": items}

@@ -18,11 +18,11 @@
 | 14 | Application | espaces admin, analyste (dossiers, historique, comptes à risque), client mobile (PWA) | captures |
 | 15 | Orchestration et supervision | DAG nocturne Airflow, Prometheus/Grafana, écran Supervision | captures |
 | 16 | Gouvernance et RGPD | registre de traitement, pseudonymisation, droit à l'effacement, politiques MinIO, audit, 2FA, OpenMetadata | schéma |
-| 17 | Démonstration | [scenario_demo.md](scenario_demo.md) (10 min) | live |
+| 17 | Démonstration | [scenario_demo.md](scenario_demo.md) (5 min) | live |
 | 18 | Résultats | métriques du modèle, latence, volumes, taux de fraudes interceptées | tableau |
 | 19 | Limites | [limites.md](limites.md) : scores speed provisoires, fuite PaySim, données simulées, mono-nœud | liste |
 | 20 | Perspectives | application native + push, SHAP, dérive des données, déploiement distribué, OIDC/HTTPS | liste |
 | 21 | Conclusion et questions | | |
 
 Conseils : une idée par diapositive, captures réelles de l'application, chiffres issus de `docs/ml_results.md`
-et de l'écran Rapport d'activité, démonstration répétée la veille avec le plan B prêt.
+et de l'écran Rapport d'activité, démonstration répétée la veille avec la vidéo de secours prête.

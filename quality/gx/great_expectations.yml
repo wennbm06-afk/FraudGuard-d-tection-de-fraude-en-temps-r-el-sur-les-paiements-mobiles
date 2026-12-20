@@ -87,19 +87,20 @@ fluent_datasources:
     assets:
       transactions:
         type: dataframe
-        id: 276ea545-5c14-49eb-a467-9cd693a072e4
+        id: c8b0d3c3-0ac5-4060-864f-75fc4756214d
         batch_metadata: {}
         batch_definitions:
           whole:
-            id: c7d5c7e5-02ba-4a2a-b99f-fb003acd1190
+            id: d3f667fd-8db6-4350-9c5d-bb0d73c4f712
             partitioner:
       customers:
         type: dataframe
-        id: df6254d1-d8c9-45f1-b332-2728847939fb
+        id: d1047fac-e74c-46fb-8c19-cdb0c3fd0424
         batch_metadata: {}
         batch_definitions:
           whole:
-            id: 27de1e2e-fe17-41cf-978c-d69d96eb9a79
+            id: 0e311233-4084-4bc8-8157-f3110d9726be
             partitioner:
+    persist: false
 analytics_enabled:
 data_context_id: 2eece337-a224-42cf-89d0-ba692f6a7cfa

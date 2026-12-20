@@ -45,7 +45,7 @@ transactions et le CDC).
 | Kafka vs Bronze | 91 104 messages dans le topic `transactions`, 91 104 lignes dans `transactions_raw` (ni perte ni doublon) |
 | `bronze_cdc --available-now` | `cdc_customers` 100 004 (100 000 snapshot + 4 updates), `cdc_accounts` 120 062 (120 056 + 6), `cdc_merchants` 5 000 |
 | Relance de `bronze_cdc` | comptes identiques (les checkpoints évitent toute relecture) |
-| PaySim réel | **à faire** : `bronze.paysim_raw` doit contenir 6 362 620 lignes |
+| PaySim réel (19/12/2026) | `bronze.paysim_raw` : 6 362 620 lignes, identique au CSV (6 362 620 lignes hors en-tête, aucune malformée) |
 
 Sur cette machine (Windows, 8 Go, MinIO sous Docker), un micro-batch prend environ 10 s, au-delà du trigger
 de 2 s. Spark enchaîne alors les micro-batchs sans pause, et le débit suit le producteur à 200 msg/s.
@@ -85,6 +85,14 @@ franchissent pas la couche Bronze.
 - **Avertissements** (`mostly`) : `new_balance_orig >= 0` (99 %), `old >= new` pour TRANSFER/CASH_OUT (95 %),
   `location` parmi les 12 régions.
 - Data Docs : `quality/gx/uncommitted/data_docs/local_site/index.html`.
+
+### Résultats de validation (20/12/2026, PaySim complet)
+| Contrôle | Résultat |
+|---|---|
+| Entrée | 6 259 047 lignes PaySim (step < 601) + 91 104 messages Kafka |
+| `silver.transactions` | 6 348 609 lignes valides, en 21 min 38 s (PC de 8 Go) |
+| `silver.quarantine` | 1 222 lignes : date invalide 318, type inconnu 307, montant invalide 301, identifiant absent 296 |
+| Great Expectations | 23 attentes sur 23 respectées (16 transactions, 7 clients), en 6 min 41 s |
 
 ### Résultats de validation (17/12/2026, échantillon synthétique)
 | Contrôle | Résultat |

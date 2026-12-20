@@ -3,13 +3,15 @@
 Règle de réconciliation (MERGE sur transaction_id) :
 - score `batch` : remplace toujours le score existant (le batch fait foi) ;
 - score `speed` : n'est inséré que si la transaction n'a pas encore de score, et ne remplace
-  qu'un score `speed` ; il n'écrase JAMAIS un score `batch`.
+  qu'un score `speed` ; il n'écrase JAMAIS un score `batch` ;
+- score `batch` orphelin (transaction absente du recalcul complet) : supprimé par la couche batch.
 """
 
 from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import date
 
 import mlflow
 from delta.tables import DeltaTable
@@ -119,19 +121,34 @@ def score(
     )
 
 
-def merge_scores(spark: SparkSession, scores: DataFrame, path: str) -> None:
-    """MERGE réconcilié dans gold/fraud_scores (voir la règle en tête de module)."""
+def merge_scores(
+    spark: SparkSession,
+    scores: DataFrame,
+    path: str,
+    orphans_before: date | None = None,
+    dates: set[date] | None = None,
+) -> None:
+    """MERGE réconcilié dans gold/fraud_scores (voir la règle en tête de module).
+
+    `orphans_before` (recalcul batch complet uniquement) : supprime les scores `batch` antérieurs
+    à cette date dont la transaction n'est plus dans `scores`. Les scores `speed` sont conservés.
+    `dates` (speed) : jours présents dans `scores`, pour ne lire que ces partitions de la table.
+    """
     scores = scores.select(*SCORE_COLUMNS)
     if not DeltaTable.isDeltaTable(spark, path):
         scores.write.format("delta").partitionBy("event_date").save(path)
         return
-    merge = (
-        DeltaTable.forPath(spark, path)
-        .alias("t")
-        .merge(scores.alias("s"), "t.transaction_id = s.transaction_id")
-    )
+    condition = "t.transaction_id = s.transaction_id"
+    if dates is not None:
+        days = ", ".join(f"DATE'{d}'" for d in sorted(dates))
+        condition += f" AND t.event_date IN ({days})"
+    merge = DeltaTable.forPath(spark, path).alias("t").merge(scores.alias("s"), condition)
     # La condition sur s.score_source rend la règle explicite et testable.
     merge = merge.whenMatchedUpdateAll(
         condition="s.score_source = 'batch' OR t.score_source = 'speed'"
     ).whenNotMatchedInsertAll()
+    if orphans_before is not None:
+        merge = merge.whenNotMatchedBySourceDelete(
+            condition=f"t.score_source = 'batch' AND t.event_date < DATE'{orphans_before}'"
+        )
     merge.execute()

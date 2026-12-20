@@ -52,9 +52,10 @@ DEFAULT_RULES: list[Rule] = [
     Rule(
         "R01_PLAFOND",
         "Dépassement du plafond journalier",
-        "Le montant dépasse le plafond journalier du compte (multiplié par le facteur).",
+        "Le montant sortant dépasse le plafond journalier du compte (multiplié par le facteur).",
         BLOCK,
-        {"factor": 1.0},
+        # Plafonds simulés (Faker) : sans rapport d'échelle avec les montants de PaySim
+        {"factor": 1.0, "include_paysim": False},
         severity=3,
     ),
     Rule(
@@ -70,7 +71,7 @@ DEFAULT_RULES: list[Rule] = [
         "Montant élevé",
         "Virement ou retrait d'un montant supérieur ou égal au seuil.",
         REVIEW,
-        {"min_amount": 200000.0, "types": ["TRANSFER", "CASH_OUT"]},
+        {"min_amount": 500000.0, "types": ["TRANSFER", "CASH_OUT"]},
         severity=2,
     ),
     Rule(
@@ -86,13 +87,13 @@ DEFAULT_RULES: list[Rule] = [
         "Nouveau bénéficiaire et montant important",
         "Premier envoi vers ce bénéficiaire pour un montant supérieur ou égal au seuil.",
         REVIEW,
-        {"min_amount": 50000.0},
+        {"min_amount": 500000.0, "types": ["TRANSFER", "CASH_OUT", "PAYMENT", "DEBIT"]},
         severity=2,
     ),
     Rule(
         "R06_VIDAGE_COMPTE",
         "Vidage du compte",
-        "Virement ou retrait représentant au moins la part indiquée du solde disponible.",
+        "Virement ou retrait compris entre la part indiquée et la totalité du solde disponible.",
         REVIEW,
         {"min_ratio": 0.95, "min_amount": 10000.0, "types": ["TRANSFER", "CASH_OUT"]},
         severity=3,
@@ -100,9 +101,14 @@ DEFAULT_RULES: list[Rule] = [
     Rule(
         "R07_HORAIRE_NOCTURNE",
         "Opération nocturne",
-        "Opération entre les heures indiquées (UTC) pour un montant supérieur ou égal au seuil.",
+        "Virement ou retrait entre les heures indiquées (UTC), de montant au moins égal au seuil.",
         REVIEW,
-        {"start_hour": 0, "end_hour": 5, "min_amount": 20000.0},
+        {
+            "start_hour": 0,
+            "end_hour": 5,
+            "min_amount": 20000.0,
+            "types": ["TRANSFER", "CASH_OUT"],
+        },
         severity=1,
     ),
     Rule(
@@ -153,7 +159,12 @@ def rule_condition(rule: Rule, df: DataFrame, lists: Watchlists | None = None) -
     in_types = tx_type.isin(*types) if types else F.lit(True)
     code = rule.code
     if code == "R01_PLAFOND":
-        cond = _col(df, "amount_to_limit", 0.0) > F.lit(float(p.get("factor", 1.0)))
+        over = _col(df, "amount_to_limit", 0.0) > F.lit(float(p.get("factor", 1.0)))
+        # `step` n'est renseigné que pour les transactions issues de PaySim
+        in_scope = F.lit(True)
+        if not p.get("include_paysim", True) and "step" in df.columns:
+            in_scope = F.col("step").isNull()
+        cond = over & in_scope & (tx_type != "CASH_IN")  # un dépôt ne consomme pas le plafond
     elif code == "R02_COMPTE_BLOQUE":
         cond = _col(df, "account_status", "ACTIVE").isin("BLOCKED", "CLOSED")
     elif code == "R03_MONTANT_ELEVE":
@@ -161,7 +172,11 @@ def rule_condition(rule: Rule, df: DataFrame, lists: Watchlists | None = None) -
     elif code == "R04_VELOCITE":
         cond = _col(df, "tx_count_1h", 0) >= F.lit(int(p["max_tx_1h"]))
     elif code == "R05_NOUVEAU_BENEFICIAIRE":
-        cond = (_col(df, "is_new_beneficiary", 0) == 1) & (amount >= F.lit(float(p["min_amount"])))
+        cond = (
+            in_types
+            & (_col(df, "is_new_beneficiary", 0) == 1)
+            & (amount >= F.lit(float(p["min_amount"])))
+        )
     elif code == "R06_VIDAGE_COMPTE":
         balance = _col(df, "old_balance_orig", 0.0)
         cond = (
@@ -169,11 +184,15 @@ def rule_condition(rule: Rule, df: DataFrame, lists: Watchlists | None = None) -
             & (balance > 0)
             & (amount >= F.lit(float(p["min_amount"])))
             & (amount >= balance * F.lit(float(p["min_ratio"])))
+            # Montant supérieur au solde : incohérence de PaySim, pas un vidage (tolérance 0,1 %)
+            & (amount <= balance * F.lit(1.001))
         )
     elif code == "R07_HORAIRE_NOCTURNE":
         hour = _col(df, "hour_of_day", 12)
-        cond = hour.between(int(p["start_hour"]), int(p["end_hour"])) & (
-            amount >= F.lit(float(p["min_amount"]))
+        cond = (
+            in_types
+            & hour.between(int(p["start_hour"]), int(p["end_hour"]))
+            & (amount >= F.lit(float(p["min_amount"])))
         )
     elif code == "R08_NOUVEAU_CLIENT":
         cond = (_col(df, "customer_tenure_days", 10_000) < F.lit(int(p["max_tenure_days"]))) & (

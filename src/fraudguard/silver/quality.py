@@ -111,7 +111,8 @@ def validate(
     Renvoie (aucune attente critique en échec, liste des échecs critiques).
     """
     context = gx.get_context(mode="file", project_root_dir=str(gx_root))
-    source = context.data_sources.add_or_update_spark(name="silver")
+    # persist=False : GX ne met pas toute la table en cache (6,3 M de lignes, 2 Go de driver)
+    source = context.data_sources.add_or_update_spark(name="silver", persist=False)
     failures: list[str] = []
     for name, df in tables.items():
         expectations = (

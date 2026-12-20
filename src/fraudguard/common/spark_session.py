@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from importlib.metadata import version
 from pathlib import Path
 
 import pyspark
@@ -17,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 # Versions alignées sur la stack épinglée (Spark 3.5.x, Hadoop 3.3.4 embarqué par PySpark).
 SCALA_BINARY = "2.12"
+DELTA_VERSION = version("delta-spark")
 HADOOP_AWS_VERSION = "3.3.4"
 AWS_SDK_BUNDLE_VERSION = "1.12.262"
 
@@ -59,6 +61,34 @@ def _extra_packages(with_kafka: bool, with_s3: bool) -> list[str]:
             f"com.amazonaws:aws-java-sdk-bundle:{AWS_SDK_BUNDLE_VERSION}",
         ]
     return packages
+
+
+def _cached_jars(with_kafka: bool, with_s3: bool) -> list[Path]:
+    """Jars déjà présents dans ~/.ivy2/jars ; liste vide s'il en manque un (Ivy les télécharge).
+
+    Les placer dans le classpath évite que Spark se les recopie à lui-même au démarrage
+    (~300 Mo), étape qui pouvait rester bloquée sous Windows.
+    """
+    names = [
+        f"io.delta_delta-spark_{SCALA_BINARY}-{DELTA_VERSION}.jar",
+        f"io.delta_delta-storage-{DELTA_VERSION}.jar",
+    ]
+    if with_kafka:
+        names += [
+            f"org.apache.spark_spark-sql-kafka-0-10_{SCALA_BINARY}-{pyspark.__version__}.jar",
+            f"org.apache.spark_spark-token-provider-kafka-0-10_{SCALA_BINARY}"
+            f"-{pyspark.__version__}.jar",
+            "org.apache.kafka_kafka-clients-3.4.1.jar",
+            "org.apache.commons_commons-pool2-2.11.1.jar",
+        ]
+    if with_s3:
+        names += [
+            f"org.apache.hadoop_hadoop-aws-{HADOOP_AWS_VERSION}.jar",
+            f"com.amazonaws_aws-java-sdk-bundle-{AWS_SDK_BUNDLE_VERSION}.jar",
+            "org.wildfly.openssl_wildfly-openssl-1.0.7.Final.jar",
+        ]
+    jars = [Path.home() / ".ivy2" / "jars" / name for name in names]
+    return jars if all(jar.exists() for jar in jars) else []
 
 
 def _configure_s3a(builder: SparkSession.Builder, settings: Settings) -> SparkSession.Builder:
@@ -116,8 +146,13 @@ def get_spark(
     if with_s3:
         builder = _configure_s3a(builder, settings)
 
-    extra = _extra_packages(with_kafka, with_s3)
-    spark = configure_spark_with_delta_pip(builder, extra_packages=extra).getOrCreate()
+    jars = _cached_jars(with_kafka, with_s3)
+    if jars:
+        classpath = os.pathsep.join(str(jar) for jar in jars)
+        spark = builder.config("spark.driver.extraClassPath", classpath).getOrCreate()
+    else:
+        extra = _extra_packages(with_kafka, with_s3)
+        spark = configure_spark_with_delta_pip(builder, extra_packages=extra).getOrCreate()
     spark.sparkContext.setLogLevel("WARN")
     logger.info(
         "SparkSession '%s' prête (Spark %s, kafka=%s, s3=%s)",

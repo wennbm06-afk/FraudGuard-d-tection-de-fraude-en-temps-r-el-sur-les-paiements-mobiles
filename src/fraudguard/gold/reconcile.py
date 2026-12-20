@@ -2,7 +2,8 @@
 
 Une période est clôturée quand event_date < date du jour (UTC) - `--lag-days` (défaut 0, soit
 tous les jours passés). Le MERGE (ml/scoring.merge_scores) garantit qu'un score speed
-n'écrase jamais un score batch.
+n'écrase jamais un score batch, et supprime les scores batch dont la transaction n'existe plus
+dans gold/features (historique rechargé, par exemple).
 
     python -m fraudguard.gold.reconcile
 """
@@ -29,15 +30,18 @@ logger = logging.getLogger(__name__)
 
 def run(spark: SparkSession, settings: Settings, lag_days: int = 0) -> dict[str, int]:
     """Rescore gold.features des périodes clôturées et MERGE avec score_source='batch'."""
-    closed_before = F.date_sub(F.current_date(), lag_days)
+    # Date figée : la même borne sert au scoring, au MERGE et au contrôle final
+    closed_before = spark.range(1).select(F.date_sub(F.current_date(), lag_days)).first()[0]
     features = spark.read.format("delta").load(settings.table_path("gold", "features"))
     closed = features.where(F.col("event_date") < closed_before)
+    if closed.isEmpty():  # évite de purger tous les scores si les features sont vides
+        raise RuntimeError("gold/features ne contient aucune période clôturée")
     dsn = settings.pg_dsn(settings.pg_analytics_db)
     loaded = load_champion()
     explainer = build_explainer(loaded.model, features, loaded.with_balance)
     scores = score(closed, loaded, "batch", load_rules(dsn), load_watchlists(dsn), explainer)
     path = settings.table_path("gold", "fraud_scores")
-    merge_scores(spark, scores, path)
+    merge_scores(spark, scores, path, orphans_before=closed_before)
 
     table = spark.read.format("delta").load(path)
     remaining_speed = table.where(

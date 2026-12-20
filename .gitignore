@@ -1,4 +1,5 @@
 # Données brutes (PaySim, volumineux)
+data/checkpoints/
 data/raw/*
 !data/raw/.gitkeep
 
@@ -33,3 +34,5 @@ install.cmd
 
 # Binaires Hadoop pour Windows (winutils)
 tools/
+.demo_pids
+logs/

@@ -85,17 +85,41 @@ def cube(
 
 @router.get("/stats/rules")
 def rule_stats(_: User = Depends(STAFF), conn: psycopg.Connection = Depends(db)) -> list[dict]:
-    """Déclenchements par règle métier et part de vraies fraudes / verdicts d'analystes."""
+    """Déclenchements par règle métier et part de vraies fraudes / verdicts d'analystes.
+
+    Historique pré-calculé à l'export (`rule_stats`), complété par les scores temps réel récents.
+    """
+    has_stats = conn.execute("SELECT to_regclass('public.rule_stats') IS NOT NULL AS ok").fetchone()
+    if has_stats["ok"]:
+        history = "SELECT code, hits, true_frauds FROM rule_stats"
+        recent = (
+            "WHERE NOT EXISTS (SELECT 1 FROM fraud_scores f "
+            "WHERE f.transaction_id = l.transaction_id)"
+        )
+    else:  # aucun export Gold : temps réel seul
+        history = "SELECT NULL::text AS code, 0::bigint AS hits, 0::bigint AS true_frauds LIMIT 0"
+        recent = ""
     return rows(
         conn,
-        """SELECT code, count(*) AS hits,
-                  count(*) FILTER (WHERE h.is_fraud = 1) AS true_frauds,
-                  count(*) FILTER (WHERE c.status = 'CONFIRMED_FRAUD') AS confirmed,
-                  count(*) FILTER (WHERE c.status = 'FALSE_POSITIVE') AS false_positives
-           FROM transactions_history h
-           CROSS JOIN LATERAL unnest(string_to_array(nullif(h.rule_hits, ''), ',')) AS code
-           LEFT JOIN cases c USING (transaction_id)
-           GROUP BY code ORDER BY hits DESC""",
+        f"""WITH counts AS (
+              {history}
+              UNION ALL
+              SELECT code, count(*), 0 FROM live_scores l
+              CROSS JOIN LATERAL unnest(string_to_array(nullif(l.rule_hits, ''), ',')) AS code
+              {recent} GROUP BY code
+            ), verdicts AS (
+              SELECT code,
+                     count(*) FILTER (WHERE c.status = 'CONFIRMED_FRAUD') AS confirmed,
+                     count(*) FILTER (WHERE c.status = 'FALSE_POSITIVE') AS false_positives
+              FROM cases c JOIN transactions_history h USING (transaction_id)
+              CROSS JOIN LATERAL unnest(string_to_array(nullif(h.rule_hits, ''), ',')) AS code
+              WHERE c.status IN ('CONFIRMED_FRAUD', 'FALSE_POSITIVE') GROUP BY code
+            )
+            SELECT n.code, sum(n.hits)::bigint AS hits, sum(n.true_frauds)::bigint AS true_frauds,
+                   coalesce(max(v.confirmed), 0) AS confirmed,
+                   coalesce(max(v.false_positives), 0) AS false_positives
+            FROM counts n LEFT JOIN verdicts v USING (code)
+            GROUP BY n.code ORDER BY hits DESC""",  # noqa: S608 - fragments fixes
     )
 
 
