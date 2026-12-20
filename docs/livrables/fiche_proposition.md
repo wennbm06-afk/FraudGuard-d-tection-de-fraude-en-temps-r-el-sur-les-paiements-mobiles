@@ -30,8 +30,8 @@ droit à l'effacement, revue humaine des décisions (art. 22).
 | Rôle | Responsabilités |
 |---|---|
 | Wenn BOUKA | ingestion, lakehouse, qualité (Kafka, Debezium, Bronze, Silver, Great Expectations) |
-| Membre 2 (nom à compléter) | cube Spark SQL, features, modèle, scoring temps réel |
-| Membre 3 (nom à compléter) | Airflow, MLflow, tableaux de bord, supervision, catalogue, RGPD |
+| Yahya BAID | cube Spark SQL, features, modèle, règles métier, scoring temps réel, application mobile |
+| Ahmed RAOUI | Airflow, MLflow, tableaux de bord, supervision, catalogue, RGPD |
 
 **Stack** : Kafka (KRaft), Debezium, Spark 3.5, Delta Lake 3.2, MinIO, Great Expectations, MLflow, Airflow, PostgreSQL,
 FastAPI, Superset, Prometheus, Grafana, OpenMetadata, Docker Compose.

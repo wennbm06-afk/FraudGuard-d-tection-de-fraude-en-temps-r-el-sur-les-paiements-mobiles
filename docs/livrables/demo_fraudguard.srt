@@ -1,0 +1,59 @@
+1
+00:00:00,400 --> 00:00:08,488
+Bonjour. Voici FraudGuard, notre prototype de détection de fraude en temps réel sur les paiements mobiles.
+
+2
+00:00:09,880 --> 00:00:26,882
+Quand un client paie, le paiement part dans Kafka. Spark calcule un score de fraude et applique les règles métier. La décision revient ensuite au client, et à l'analyste si besoin. La nuit, un traitement complet recalcule l'historique.
+
+3
+00:00:28,280 --> 00:00:35,748
+Voici l'application du client. Il voit son plafond, ses dernières opérations et ses factures.
+
+4
+00:00:36,960 --> 00:00:47,273
+Il paie cent cinquante dirhams chez un marchand. Le paiement est analysé en direct. Rien d'anormal : l'opération est acceptée.
+
+5
+00:00:51,560 --> 00:01:01,543
+Maintenant, un virement de cinq cent mille dirhams. Ce montant dépasse le plafond journalier du compte. L'opération est refusée.
+
+6
+00:01:04,240 --> 00:01:16,438
+Troisième cas : un virement de quinze mille dirhams, qui viderait tout le compte. Le système ne refuse pas. Il met l'opération en attente, et un humain va vérifier.
+
+7
+00:01:17,920 --> 00:01:27,658
+Côté banque, l'équipe risque suit l'activité sur ce tableau de bord : les opérations bloquées, celles à vérifier, et les règles qui se déclenchent.
+
+8
+00:01:29,240 --> 00:01:45,802
+L'analyste ouvre le dossier du virement suspect. Il voit le score, les facteurs et la règle déclenchée. Ici, l'opération est légitime. Il écrit un commentaire, obligatoire, et classe le dossier en faux positif.
+
+9
+00:01:48,800 --> 00:01:54,843
+Le verdict arrive chez le client : dans son historique, le virement est maintenant accepté.
+
+10
+00:01:56,040 --> 00:02:02,539
+Les factures suivent le même chemin. Chaque règlement passe par le contrôle anti-fraude.
+
+11
+00:02:03,760 --> 00:02:14,078
+Côté modèle, nous avons écarté les soldes de PaySim, car ils révèlent presque la réponse. Les performances sont plus modestes, mais honnêtes.
+
+12
+00:02:15,640 --> 00:02:22,588
+Le cube analytique permet d'étudier la fraude selon plusieurs axes, par exemple par type d'opération.
+
+13
+00:02:24,160 --> 00:02:30,713
+Enfin, l'administrateur peut activer une règle ou changer un seuil, sans modifier le code.
+
+14
+00:02:32,400 --> 00:02:52,141
+Sur cent transactions envoyées en direct, quarante-huit fraudes sur cinquante ont été arrêtées, avec un délai médian de trois virgule trois secondes. Il reste deux points à améliorer : les cas les plus lents dépassent cinq secondes, et sur l'historique, neuf virgule quatre pour cent des opérations normales sont gênées.
+
+15
+00:02:53,560 --> 00:03:01,563
+FraudGuard décide vite, explique ses décisions, et garde l'humain dans la boucle. Merci de votre attention.

@@ -146,6 +146,11 @@ L'application `mobile/` est une coque Expo (WebView) qui ouvre l'interface servi
 
 Détails : [docs/application.md](docs/application.md) · démonstration : [docs/scenario_demo.md](docs/scenario_demo.md).
 
+## Livrables
+[Rapport](docs/livrables/rapport_fraudguard.pdf) · [présentation](docs/livrables/presentation_fraudguard.pptx) ·
+[vidéo de démonstration](docs/livrables/demo_fraudguard.mp4) · [fiche de contribution](docs/livrables/fiche_contribution.pdf) ·
+[fiche de proposition](docs/livrables/fiche_proposition.md)
+
 ## Documentation
 | Document | Contenu |
 |---|---|
@@ -194,9 +199,9 @@ data/raw/            PaySim (gitignoré)
 | 6 | Features + cube Gold | ✅ 20 % des comptes (`GOLD_ACCOUNT_SHARE`) : 1 271 432 features, 8 925 cellules de cube |
 | 7 | ML + MLflow | ✅ LR/GBT, avec/sans soldes, alias `champion` (GBT sans soldes, AUC-PR 0,285) : [ml_results.md](docs/ml_results.md) |
 | 8 | Speed + réconciliation | ✅ règles métier + listes + explicabilité, `MERGE` batch/speed |
-| 9 | Airflow | ✅ DAG `fraudguard_nightly` et `fraudguard_maintenance` |
-| 10 | Dashboards et supervision | ✅ Grafana (9 panneaux), Superset sur `analytics`, écran Supervision |
-| 11 | Gouvernance et RGPD | ✅ registre, effacement, politiques MinIO, audit, 2FA |
+| 9 | Airflow | DAG `fraudguard_nightly` et `fraudguard_maintenance` écrits ; exécution dans Airflow à faire |
+| 10 | Dashboards et supervision | ✅ tableau de bord et supervision de l'application ; Grafana (9 panneaux) et Superset configurés, à lancer |
+| 11 | Gouvernance et RGPD | ✅ registre, effacement, politiques MinIO, audit, 2FA ; catalogue OpenMetadata à alimenter |
 | 12 | Livrables + application | ✅ application web/mobile, docs ; vérification sur PaySim complet à faire |
 | 12 bis | Sécurité client | ✅ passkeys (WebAuthn), notifications push (VAPID), « Est-ce bien vous ? » ; testés sans navigateur, à vérifier sur téléphone en HTTPS |
 
