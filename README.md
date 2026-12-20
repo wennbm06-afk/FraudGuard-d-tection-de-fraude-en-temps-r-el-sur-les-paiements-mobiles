@@ -11,7 +11,7 @@ Sorties : un score de fraude par transaction (en moins de 5 s), des alertes temp
 ## Prérequis
 - Docker Desktop avec au moins 10 Go de RAM (Settings → Resources, ou `memory=10GB` dans `%USERPROFILE%\.wslconfig`)
 - Python **3.11** et Java **17** (Spark 3.5 ne supporte pas Java 21+)
-- Jeu de données PaySim (Kaggle, « Synthetic Financial Datasets For Fraud Detection ») déposé dans
+- Jeu de données PaySim ([Kaggle, « Synthetic Financial Datasets For Fraud Detection »](https://www.kaggle.com/datasets/ealaxi/paysim1)) déposé dans
   `data/raw/PS_20174392719_1491204439457_log.csv`
 
 ### Windows (natif, PowerShell)
@@ -202,7 +202,7 @@ data/raw/            PaySim (gitignoré)
 | 9 | Airflow | DAG `fraudguard_nightly` et `fraudguard_maintenance` écrits ; exécution dans Airflow à faire |
 | 10 | Dashboards et supervision | ✅ tableau de bord et supervision de l'application ; Grafana (9 panneaux) et Superset configurés, à lancer |
 | 11 | Gouvernance et RGPD | ✅ registre, effacement, politiques MinIO, audit, 2FA ; catalogue OpenMetadata à alimenter |
-| 12 | Livrables + application | ✅ application web/mobile, docs ; vérification sur PaySim complet à faire |
+| 12 | Livrables + application | ✅ application web/mobile, docs ; Gold et modèle sur 20 % des comptes ([limites](docs/limites.md)) |
 | 12 bis | Sécurité client | ✅ passkeys (WebAuthn), notifications push (VAPID), « Est-ce bien vous ? » ; testés sans navigateur, à vérifier sur téléphone en HTTPS |
 
 ## Configuration

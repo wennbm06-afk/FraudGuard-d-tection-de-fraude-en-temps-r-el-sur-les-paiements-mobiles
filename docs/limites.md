@@ -27,6 +27,9 @@ explicite et explicable.
 - Les paiements saisis dans l'application portent `is_fraud = 0` : l'étiquette n'est connue qu'après enquête.
 
 ## Mono-nœud et ressources
+Bronze et Silver portent sur PaySim complet (6,3 M de lignes) ; Gold et le modèle sur 20 % des comptes, avec tout
+leur historique (`GOLD_ACCOUNT_SHARE=0.2`), faute de mémoire.
+
 Tout tourne sur un poste (Spark `local[*]`, 4 Go de driver, un broker Kafka, une instance PostgreSQL). Les profils
 Docker ne doivent pas être lancés ensemble (OpenMetadata seul). Pas de haute disponibilité, pas de réplication
 Kafka (facteur 1), pas de reprise automatique hors des checkpoints Spark.

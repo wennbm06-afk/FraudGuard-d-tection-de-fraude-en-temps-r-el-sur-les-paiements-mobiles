@@ -3,7 +3,7 @@
 Un seul objectif : montrer qu'une fraude est détectée **au moment du paiement**, et que les règles métier sont
 respectées. Rien n'est recalculé devant le jury ; seuls les services nécessaires tournent (PC de 8 Go de RAM).
 
-## Préparation (15 minutes avant)
+## Préparation (au moins une heure avant)
 Fermer les applications inutiles, puis :
 ```powershell
 .\tasks.ps1 demo         # démarre tout : Kafka, PostgreSQL, MinIO, modèle, application, scoring
@@ -12,7 +12,7 @@ Fermer les applications inutiles, puis :
 ```
 Application : http://localhost:8070.
 Le script envoie les trois paiements ci-dessous et contrôle la décision et le délai de chacun.
-À lancer une heure avant au plus tard : au-delà de 5 paiements en une heure, la règle de vélocité (R04) met
+À lancer au moins une heure avant la soutenance : au-delà de 5 paiements en une heure, la règle de vélocité (R04) met
 aussi les petits paiements en vérification.
 
 ## Déroulé
