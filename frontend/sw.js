@@ -1,7 +1,7 @@
 // Service worker (PWA) : stratégie « réseau d'abord, cache en secours » pour l'interface ;
 // les appels /api/ ne sont jamais mis en cache (données toujours fraîches).
 // Reçoit aussi les notifications push (Web Push), même application fermée.
-const CACHE = "fraudguard-v11";
+const CACHE = "fraudguard-v12";
 // Pré-chargé à l'installation ; les autres modules sont mis en cache au premier affichage.
 const SHELL = [
   "/", "/manifest.webmanifest", "/static/assets/icon.svg", "/static/js/main.js",

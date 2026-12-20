@@ -9,7 +9,10 @@ const PARAM_LABELS = {
   factor: "Facteur du plafond", min_amount: "Montant minimum (MAD)", types: "Types concernés",
   max_tx_1h: "Transactions max. / heure", min_ratio: "Part du solde (0-1)", start_hour: "Heure de début (UTC)",
   end_hour: "Heure de fin (UTC)", max_tenure_days: "Ancienneté max. (jours)",
+  include_paysim: "Appliquer aux données PaySim",
 };
+
+const BOOLEANS = ["include_paysim"]; // paramètres oui / non
 
 export async function rules(view) {
   const list = await api("/api/admin/rules");
@@ -20,6 +23,8 @@ export async function rules(view) {
   const render = (r) => {
     const params = Object.entries(r.params || {}).map(([k, v]) => k === "types"
       ? `<label>${PARAM_LABELS[k] || k}<select name="${k}" multiple size="${ref.types.length}">${ref.types.map((t) => `<option value="${t}" ${v.includes(t) ? "selected" : ""}>${label(t)}</option>`).join("")}</select></label>`
+      : BOOLEANS.includes(k)
+      ? `<label>${PARAM_LABELS[k] || k}<select name="${k}"><option value="">Non</option><option value="1" ${v ? "selected" : ""}>Oui</option></select></label>`
       : `<label>${PARAM_LABELS[k] || k}<input name="${k}" type="number" step="any" min="0" value="${esc(v)}"></label>`).join("");
     return `<form class="card rule-card ${r.enabled ? "" : "off"}" data-code="${esc(r.code)}">
       <label class="switch" title="Activer / désactiver"><input type="checkbox" name="enabled" ${r.enabled ? "checked" : ""}><span></span></label>
@@ -38,7 +43,8 @@ export async function rules(view) {
         const rule = list.find((x) => x.code === code);
         const params = {};
         Object.keys(rule.params || {}).forEach((k) => {
-          params[k] = k === "types" ? [...form[k].selectedOptions].map((o) => o.value) : Number(form[k].value);
+          params[k] = k === "types" ? [...form[k].selectedOptions].map((o) => o.value) 
+            : BOOLEANS.includes(k) ? form[k].value === "1" : Number(form[k].value);
         });
         try {
           const updated = await api(`/api/admin/rules/${code}`, { method: "PUT", body: { enabled: form.enabled.checked, action: form.action.value, severity: +form.severity.value, params } });

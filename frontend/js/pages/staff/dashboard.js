@@ -64,7 +64,7 @@ function renderKpis({ totals: t, live_24h: live = {} }) {
     kpi("Dossiers ouverts", int(openCases), `${int(t.cases?.CONFIRMED_FRAUD || 0)} fraudes confirmées`, openCases ? "warn" : "ok"),
     kpi("Taux de détection (modèle)", pct(t.detection_rate), `${int(t.frauds_detected)} / ${int(t.nb_frauds)} fraudes`),
     kpi("Précision (modèle)", pct(t.precision), `${int(t.false_positives)} faux positifs`),
-    kpi("Latence p95 temps réel", p95 != null ? `${Number(p95).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s` : "–", "objectif < 5 s", p95 > 5 ? "danger" : "ok"),
+    kpi("Latence p95 (24 h)", p95 != null ? `${Number(p95).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s` : "–", "objectif < 5 s", p95 > 5 ? "danger" : "ok"),
   ].join("");
 }
 
