@@ -28,7 +28,7 @@
 ## Durées de conservation
 | Donnée | Durée | Mécanisme |
 |---|---|---|
-| Topic Kafka `transactions` | 7 jours | rétention Kafka par défaut |
+| Topic Kafka `transactions` | 72 heures | `KAFKA_LOG_RETENTION_HOURS` (`docker-compose.yml`) |
 | Bronze | 13 mois | purge par partition `day` / `_ingestion_date` + VACUUM |
 | Silver / Gold transactions et scores | 5 ans (obligation LCB-FT) | partition `event_date` |
 | Anciennes versions Delta | 7 jours | DAG `fraudguard_maintenance` (VACUUM 168 h) |
