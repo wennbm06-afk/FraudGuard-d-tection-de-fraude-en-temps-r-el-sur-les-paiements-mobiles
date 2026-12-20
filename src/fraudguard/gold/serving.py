@@ -11,10 +11,11 @@ seules des clés pseudonymisées et des agrégats sont copiés. Les tables appli
 
 from __future__ import annotations
 
+import csv
 import io
 import logging
+from datetime import date, datetime
 
-import pandas as pd
 import psycopg
 from psycopg import sql
 from pyspark.sql import DataFrame, SparkSession
@@ -98,35 +99,52 @@ def _ddl(name: str, df: DataFrame, pk: str | None) -> sql.Composed:
     return sql.SQL("CREATE TABLE {} ({})").format(sql.Identifier(name), sql.SQL(", ").join(cols))
 
 
-def copy_table(conn: psycopg.Connection, name: str, df: DataFrame, pk: str | None) -> int:
-    """Remplace la table `name` par `df` en une transaction (jamais de table vide visible)."""
-    pdf: pd.DataFrame = df.toPandas()
-    # Entiers avec valeurs nulles (ex. sous-totaux du cube) : pandas les passe en float (« 16.0 »),
-    # refusé par PostgreSQL ; le type entier nullable conserve « 16 » et écrit NULL.
-    for f in df.schema.fields:
-        if f.dataType.simpleString() in ("tinyint", "smallint", "int", "bigint"):
-            pdf[f.name] = pdf[f.name].astype("Int64")
+def _csv_value(value: object) -> object:
+    """Valeur au format attendu par COPY CSV (NULL = \\N, dates ISO 8601, booléens true/false)."""
+    if value is None:
+        return "\\N"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, datetime):
+        return value.isoformat(timespec="microseconds")
+    if isinstance(value, date):
+        return value.isoformat()
+    return value
+
+
+def copy_table(
+    conn: psycopg.Connection, name: str, df: DataFrame, pk: str | None, batch_rows: int = 50_000
+) -> int:
+    """Remplace la table `name` par `df` en une transaction (jamais de table vide visible).
+
+    Les lignes sont lues partition par partition (toLocalIterator) et envoyées par paquets :
+    la mémoire du driver reste bornée même pour des millions de lignes (PaySim complet).
+    """
     tmp = f"{name}__new"
+    total = 0
     with conn.transaction():
         conn.execute(sql.SQL("DROP TABLE IF EXISTS {}").format(sql.Identifier(tmp)))
         conn.execute(_ddl(tmp, df, pk))
-        buf = io.StringIO()
-        pdf.to_csv(
-            buf, index=False, header=False, na_rep="\\N", date_format="%Y-%m-%dT%H:%M:%S.%f%z"
-        )
-        buf.seek(0)
         copy_sql = sql.SQL("COPY {} FROM STDIN WITH (FORMAT csv, NULL '\\N')").format(
             sql.Identifier(tmp)
         )
         with conn.cursor().copy(copy_sql) as copy:
-            while chunk := buf.read(1 << 20):
-                copy.write(chunk)
+            buf = io.StringIO()
+            writer = csv.writer(buf, lineterminator="\n")
+            for row in df.toLocalIterator(prefetchPartitions=False):
+                writer.writerow([_csv_value(v) for v in row])
+                total += 1
+                if total % batch_rows == 0:
+                    copy.write(buf.getvalue())
+                    buf.seek(0)
+                    buf.truncate()
+            copy.write(buf.getvalue())
         # CASCADE : la vue transactions_history dépend de fraud_scores (recréée ensuite).
         conn.execute(sql.SQL("DROP TABLE IF EXISTS {} CASCADE").format(sql.Identifier(name)))
         conn.execute(
             sql.SQL("ALTER TABLE {} RENAME TO {}").format(sql.Identifier(tmp), sql.Identifier(name))
         )
-    return len(pdf)
+    return total
 
 
 def run(spark: SparkSession, settings: Settings) -> dict[str, int]:
